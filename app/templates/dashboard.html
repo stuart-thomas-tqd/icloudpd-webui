@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="eyebrow">System overview</p>
+    <h1>Dashboard</h1>
+  </div>
+  <span class="status-pill {% if status.sync.running %}running{% else %}idle{% endif %}">
+    <span class="status-dot"></span>
+    {{ "Sync running" if status.sync.running else "System idle" }}
+  </span>
+</header>
+
+<p class="meta">Supported auth states: {{ auth_states }}</p>
+
+<section class="card-grid" aria-label="Service status">
+  <article class="card">
+    <div class="card-heading">
+      <div class="icon-wrap blue" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 20a7 7 0 0 1 14 0"/></svg>
+      </div>
+      <div>
+        <p class="card-label">Authentication</p>
+        <h2>{{ status.auth.state or "Unknown" }}</h2>
+      </div>
+    </div>
+    <p class="card-message">{{ status.auth.message or "No authentication status available." }}</p>
+    <div class="action-row">
+      <form method="post" action="/auth/check">
+        <button class="button primary" type="submit">Run auth check</button>
+      </form>
+      <form class="two-fa-form" method="post" action="/auth/2fa">
+        <input type="text" name="code" inputmode="numeric" placeholder="2FA code" aria-label="2FA code">
+        <button class="button secondary" type="submit">Submit</button>
+      </form>
+    </div>
+  </article>
+
+  <article class="card">
+    <div class="card-heading">
+      <div class="icon-wrap purple" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6.1 9a7 7 0 0 1 11.6-2L20 9M4 15l2.3 2a7 7 0 0 0 11.6-2"/></svg>
+      </div>
+      <div>
+        <p class="card-label">Photo sync</p>
+        <h2>{{ status.sync.state or "Idle" }}</h2>
+      </div>
+    </div>
+    <p class="card-message">{{ status.sync.message or "No sync status available." }}</p>
+    <div class="action-row">
+      <form method="post" action="/sync/resume">
+        <label class="check-label">
+          <input type="checkbox" name="dry_run" value="true">
+          <span>Dry run</span>
+        </label>
+        <button class="button primary" type="submit">Resume sync</button>
+      </form>
+      <form method="post" action="/sync/stop">
+        <button class="button danger" type="submit">Stop sync</button>
+      </form>
+    </div>
+  </article>
+
+  <article class="card storage-card">
+    <div class="card-heading">
+      <div class="icon-wrap green" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 7.5C4 5.57 7.58 4 12 4s8 1.57 8 3.5S16.42 11 12 11 4 9.43 4 7.5Zm0 0V12c0 1.93 3.58 3.5 8 3.5s8-1.57 8-3.5V7.5M4 12v4.5C4 18.43 7.58 20 12 20s8-1.57 8-3.5V12"/></svg>
+      </div>
+      <div>
+        <p class="card-label">Storage</p>
+        <h2>{{ "Configured" if status.configured else "Not configured" }}</h2>
+      </div>
+    </div>
+    <dl class="storage-list">
+      <div><dt>Files</dt><dd>{{ "{:,}".format(status.file_count) }}</dd></div>
+      <div><dt>Size</dt><dd>{{ "{:,}".format(status.total_bytes) }} bytes</dd></div>
+      <div><dt>Data directory</dt><dd class="path">{{ status.data_dir }}</dd></div>
+    </dl>
+  </article>
+</section>
+
+<section class="output-card">
+  <div class="output-heading">
+    <div>
+      <p class="card-label">Live process output</p>
+      <h2>Console <span id="output-source" class="source-badge">{{ status.output.source }}</span></h2>
+    </div>
+    <span class="live-indicator"><span></span> Live</span>
+  </div>
+  <pre id="output" aria-live="polite">{{ status.output.lines | join('\n') }}</pre>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/dashboard.js" defer></script>
+{% endblock %}

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="eyebrow">Configuration</p>
+    <h1>Settings</h1>
+  </div>
+</header>
+
+{% if saved %}
+<div class="notice" role="status">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+  Settings saved successfully.
+</div>
+{% endif %}
+
+{% if detected %}
+<div class="notice" role="status">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+  Telegram chat detected: {{ chat_id }}
+</div>
+{% endif %}
+
+{% if telegram_error %}
+<div class="notice notice-error" role="alert">
+  {{ telegram_error }}
+</div>
+{% endif %}
+
+<form class="settings-form" method="post" action="/settings">
+  <section class="form-card">
+    <div class="form-card-heading">
+      <div class="icon-wrap blue" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 20a7 7 0 0 1 14 0"/></svg>
+      </div>
+      <div>
+        <h2>Apple account</h2>
+        <p>Credentials used for iCloud authentication.</p>
+      </div>
+    </div>
+    <div class="form-grid">
+      <label class="field">
+        <span>Apple ID</span>
+        <input type="text" name="username" value="{{ status.username or '' }}" autocomplete="username" placeholder="name@example.com">
+      </label>
+      <label class="field">
+        <span>Password <small>{{ "Set" if status.has_password else "Not set" }}</small></span>
+        <input type="password" name="password" autocomplete="new-password" placeholder="Leave blank to keep existing">
+      </label>
+    </div>
+  </section>
+
+  <section class="form-card">
+    <div class="form-card-heading">
+      <div class="icon-wrap purple" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 7.5C4 5.57 7.58 4 12 4s8 1.57 8 3.5S16.42 11 12 11 4 9.43 4 7.5Zm0 0V12c0 1.93 3.58 3.5 8 3.5s8-1.57 8-3.5V7.5M4 12v4.5C4 18.43 7.58 20 12 20s8-1.57 8-3.5V12"/></svg>
+      </div>
+      <div>
+        <h2>Storage and sync</h2>
+        <p>Choose where downloaded photos are stored.</p>
+      </div>
+    </div>
+    <label class="field">
+      <span>Data directory</span>
+      <input type="text" name="data_dir" value="{{ status.data_dir }}" placeholder="/data/icloud">
+    </label>
+  </section>
+
+  <section class="form-card">
+    <div class="form-card-heading">
+      <div class="icon-wrap green" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z"/></svg>
+      </div>
+      <div>
+        <h2>Telegram</h2>
+        <p>Optional bot settings for authentication alerts.</p>
+      </div>
+    </div>
+    <div class="form-grid">
+      <label class="field">
+        <span>Bot token <small>{{ "Set" if status.has_telegram_token else "Not set" }}</small></span>
+        <input type="password" name="telegram_bot_token" autocomplete="off" placeholder="Leave blank to keep existing">
+      </label>
+      <label class="field chat-id-field">
+        <span>Chat ID</span>
+        <div class="chat-id-control">
+          <input type="text" name="telegram_chat_id" value="{{ status.telegram_chat_id or '' }}" placeholder="123456789">
+          <button class="button secondary" type="submit" formaction="/telegram/detect-chat-id">Detect chat ID</button>
+        </div>
+      </label>
+    </div>
+  </section>
+
+  <section class="form-card">
+    <div class="form-card-heading">
+      <div class="icon-wrap amber" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+      </div>
+      <div>
+        <h2>Web UI</h2>
+        <p>The public URL used by authentication flows.</p>
+      </div>
+    </div>
+    <label class="field">
+      <span>WebUI auth URL</span>
+      <input type="url" name="webui_auth_url" value="{{ status.webui_auth_url or 'http://localhost:8080' }}" placeholder="http://localhost:8080">
+    </label>
+  </section>
+
+  <div class="form-actions">
+    <a class="button secondary" href="/">Cancel</a>
+    <button class="button primary" type="submit">Save settings</button>
+  </div>
+</form>
+{% endblock %}

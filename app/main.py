@@ -1,14 +1,19 @@
-import html
 import os
+from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
-from fastapi import FastAPI, Form
+from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+import httpx
 
 from .auth_runner import AuthManager, AuthState
 from .config_store import CONFIG_PATH, ConfigStore
 from .sync_runner import SyncManager
+from .telegram_bot import discover_chat_id
 
 DEFAULT_COOKIE_DIR = os.getenv("ICLOUDPD_COOKIE_DIR", "/config")
 DEFAULT_DATA_DIR = os.getenv("ICLOUD_DATA_DIR", "/data/icloud")
@@ -18,6 +23,10 @@ app = FastAPI(title="icloudpd Web UI", version="0.1.0")
 config_store = ConfigStore(CONFIG_PATH)
 auth_mgr = AuthManager()
 sync_mgr = SyncManager()
+
+BASE_DIR = Path(__file__).resolve().parent
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 
 def _active_output(auth_status: dict[str, Any], sync_status: dict[str, Any]) -> dict[str, Any]:
@@ -76,143 +85,43 @@ def _collect_status() -> dict[str, Any]:
     }
 
 
-def _layout(title: str, active_nav: str, body_html: str, extra_script: str = "") -> str:
-    esc = html.escape
-    home_cls = "active" if active_nav == "home" else ""
-    settings_cls = "active" if active_nav == "settings" else ""
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>{esc(title)} - icloudpd Web UI</title>
-  <style>
-    body {{ font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; }}
-    nav {{ display: flex; gap: 1rem; margin-bottom: 1.5rem; border-bottom: 1px solid #ddd; padding-bottom: 0.75rem; }}
-    nav a {{ text-decoration: none; color: #444; font-weight: 500; }}
-    nav a.active {{ color: #000; text-decoration: underline; }}
-    .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }}
-    .card {{ border: 1px solid #ccc; border-radius: 6px; padding: 1rem; }}
-    pre {{ background: #111; color: #eee; padding: 1rem; border-radius: 6px; overflow: auto; max-height: 360px; }}
-    form.inline {{ display: inline-flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }}
-    label {{ display: block; margin-top: 0.75rem; font-size: 0.9rem; }}
-    input[type="text"], input[type="password"] {{ width: 100%; box-sizing: border-box; padding: 0.45rem; }}
-    .meta {{ color: #666; font-size: 0.85rem; }}
-    .notice {{ background: #eef6ee; border: 1px solid #8bc38b; padding: 0.6rem 0.9rem; border-radius: 6px; margin-bottom: 1rem; }}
-  </style>
-</head>
-<body>
-  <nav>
-    <a href="/" class="{home_cls}">Dashboard</a>
-    <a href="/settings" class="{settings_cls}">Settings</a>
-  </nav>
-  {body_html}
-  {extra_script}
-</body>
-</html>
-"""
-
-
-def _render_dashboard(status: dict[str, Any]) -> str:
-    esc = html.escape
-    auth = status["auth"]
-    sync = status["sync"]
-    output = status["output"]
-    lines = "\n".join(esc(line) for line in output.get("lines", []))
-    states = ", ".join(s.value for s in AuthState)
-
-    body = f"""
-  <h1>icloudpd Web UI</h1>
-  <p class="meta">Auth states: {esc(states)}</p>
-
-  <div class="grid">
-    <div class="card">
-      <h2>Auth ({esc(str(auth.get("state", "")))})</h2>
-      <p>{esc(str(auth.get("message", "")))}</p>
-      <form class="inline" method="post" action="/auth/check">
-        <button type="submit">Run Auth Check</button>
-      </form>
-      <form class="inline" method="post" action="/auth/2fa" style="margin-top:0.5rem;">
-        <input type="text" name="code" placeholder="2FA code" style="width:120px;">
-        <button type="submit">Submit 2FA</button>
-      </form>
-    </div>
-
-    <div class="card">
-      <h2>Sync ({esc(str(sync.get("state", "")))})</h2>
-      <p>{esc(str(sync.get("message", "")))}</p>
-      <form class="inline" method="post" action="/sync/resume">
-        <label style="display:inline-flex;gap:0.25rem;margin:0;">
-          <input type="checkbox" name="dry_run" value="true"> Dry run
-        </label>
-        <button type="submit">Resume Sync</button>
-      </form>
-      <form class="inline" method="post" action="/sync/stop" style="margin-top:0.5rem;">
-        <button type="submit">Stop Sync</button>
-      </form>
-    </div>
-
-    <div class="card">
-      <h2>Storage</h2>
-      <p>Configured: {esc(str(status["configured"]))}</p>
-      <p>Data dir: {esc(str(status["data_dir"]))}</p>
-      <p>Files: {esc(str(status["file_count"]))} ({esc(str(status["total_bytes"]))} bytes)</p>
-    </div>
-  </div>
-
-  <h2>Output (<span id="output-source">{esc(str(output.get("source", "")))}</span>)</h2>
-  <pre id="output">{lines}</pre>
-"""
-    script = """
-  <script>
-    async function refreshStatus() {
-      try {
-        const res = await fetch('/api/status', { cache: 'no-store' });
-        if (!res.ok) return;
-        const data = await res.json();
-        const out = data.output || {};
-        document.getElementById('output-source').textContent = out.source || '';
-        document.getElementById('output').textContent = (out.lines || []).join('\\n');
-      } catch (_) {}
-    }
-    setInterval(refreshStatus, 2000);
-  </script>
-"""
-    return _layout("Dashboard", "home", body, script)
-
-
-def _render_settings(status: dict[str, Any], saved: bool = False) -> str:
-    esc = html.escape
-    notice = '<div class="notice">Settings saved.</div>' if saved else ""
-    pw_state = "Set" if status["has_password"] else "Not set"
-    tg_state = "Set" if status["has_telegram_token"] else "Not set"
-    body = f"""
-  <h1>Settings</h1>
-  {notice}
-  <form method="post" action="/settings">
-    <label>Apple ID <input type="text" name="username" value="{esc(str(status["username"] or ""))}"></label>
-    <label>Password <span class="meta">({pw_state})</span>
-      <input type="password" name="password" autocomplete="new-password" placeholder="Leave blank to keep existing">
-    </label>
-    <label>Data dir <input type="text" name="data_dir" value="{esc(str(status["data_dir"]))}"></label>
-    <label>Telegram Bot Token <span class="meta">({tg_state})</span>
-      <input type="password" name="telegram_bot_token" autocomplete="off" placeholder="Leave blank to keep existing">
-    </label>
-    <label>Telegram Chat ID <input type="text" name="telegram_chat_id" value="{esc(str(status["telegram_chat_id"] or ""))}"></label>
-    <label>WebUI Auth URL <input type="text" name="webui_auth_url" value="{esc(str(status["webui_auth_url"] or "http://localhost:8080"))}"></label>
-    <button type="submit" style="margin-top:1rem;">Save Settings</button>
-  </form>
-"""
-    return _layout("Settings", "settings", body)
-
-
 @app.get("/", response_class=HTMLResponse)
-def index() -> HTMLResponse:
-    return HTMLResponse(_render_dashboard(_collect_status()))
+def index(request: Request) -> HTMLResponse:
+    status = _collect_status()
+    return templates.TemplateResponse(
+        request,
+        "dashboard.html",
+        {
+            "title": "Dashboard",
+            "active_nav": "home",
+            "status": status,
+            "auth_states": ", ".join(state.value for state in AuthState),
+        },
+    )
 
 
 @app.get("/settings", response_class=HTMLResponse)
-def settings_page(saved: bool = False) -> HTMLResponse:
-    return HTMLResponse(_render_settings(_collect_status(), saved=saved))
+def settings_page(
+    request: Request,
+    saved: bool = False,
+    detected: bool = False,
+    chat_id: str = "",
+    telegram_error: str = "",
+) -> HTMLResponse:
+    status = _collect_status()
+    return templates.TemplateResponse(
+        request,
+        "settings.html",
+        {
+            "title": "Settings",
+            "active_nav": "settings",
+            "status": status,
+            "saved": saved,
+            "detected": detected,
+            "chat_id": chat_id,
+            "telegram_error": telegram_error,
+        },
+    )
 
 
 @app.get("/api/status")
@@ -244,6 +153,38 @@ def save_settings(
         webui_auth_url=webui_auth_url.strip() or current.webui_auth_url or "http://localhost:8080",
     )
     return RedirectResponse(url="/settings?saved=1", status_code=303)
+
+
+@app.post("/telegram/detect-chat-id")
+async def detect_telegram_chat_id(
+    telegram_bot_token: str = Form(""),
+) -> RedirectResponse:
+    current = config_store.get()
+    bot_token = telegram_bot_token.strip() or current.telegram_bot_token
+
+    try:
+        result = await discover_chat_id(bot_token)
+    except (LookupError, RuntimeError, ValueError, JSONDecodeError, httpx.HTTPError) as exc:
+        params = urlencode({"telegram_error": str(exc)})
+        return RedirectResponse(
+            url=f"/settings?{params}",
+            status_code=303,
+        )
+
+    detected_chat_id = result["chat_id"]
+    config_store.update(
+        icloud_username=current.icloud_username,
+        icloud_password=current.icloud_password,
+        icloud_data_dir=current.icloud_data_dir,
+        telegram_bot_token=telegram_bot_token.strip() or None,
+        telegram_chat_id=detected_chat_id,
+        webui_auth_url=current.webui_auth_url,
+    )
+    params = urlencode({"detected": "1", "chat_id": detected_chat_id})
+    return RedirectResponse(
+        url=f"/settings?{params}",
+        status_code=303,
+    )
 
 
 @app.post("/auth/check")
