@@ -1,0 +1,154 @@
+from dataclasses import asdict, dataclass
+import json
+import os
+from pathlib import Path
+import threading
+
+from cryptography.fernet import Fernet, InvalidToken
+
+CONFIG_PATH = Path(os.getenv("WEBUI_CONFIG_PATH", "/config/settings.json"))
+KEY_PATH = Path(os.getenv("WEBUI_KEY_PATH", "/config/.secret.key"))
+ENC_PREFIX = "enc:v1:"
+
+
+def _get_or_create_fernet(key_path: Path = KEY_PATH) -> Fernet:
+    env_key = os.getenv("CONFIG_ENCRYPTION_KEY", "").strip()
+    if env_key:
+        return Fernet(env_key.encode("utf-8"))
+
+    key_path.parent.mkdir(parents=True, exist_ok=True)
+    if key_path.exists():
+        key = key_path.read_bytes().strip()
+    else:
+        key = Fernet.generate_key()
+        tmp_key = key_path.with_suffix(".tmp")
+        tmp_key.write_bytes(key)
+        os.chmod(tmp_key, 0o600)
+        os.replace(tmp_key, key_path)
+    return Fernet(key)
+
+
+def _encrypt_password(plaintext: str, fernet: Fernet) -> str:
+    if not plaintext:
+        return ""
+    token = fernet.encrypt(plaintext.encode("utf-8")).decode("utf-8")
+    return f"{ENC_PREFIX}{token}"
+
+
+def _decrypt_password(stored: str, fernet: Fernet) -> str:
+    if not stored:
+        return ""
+    if not stored.startswith(ENC_PREFIX):
+        # Backward compatibility if a plain-text password was previously saved.
+        return stored
+    token = stored[len(ENC_PREFIX) :]
+    try:
+        return fernet.decrypt(token.encode("utf-8")).decode("utf-8")
+    except InvalidToken:
+        return ""
+
+
+@dataclass
+class AppSettings:
+    icloud_username: str = ""
+    icloud_password: str = ""
+    icloud_data_dir: str = "/data/icloud"
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    webui_auth_url: str = "http://localhost:8080"
+
+
+class ConfigStore:
+    def __init__(self, path: Path = CONFIG_PATH, key_path: Path = KEY_PATH) -> None:
+        self.path = path
+        self.key_path = key_path
+        self._lock = threading.Lock()
+        self._fernet = _get_or_create_fernet(self.key_path)
+        self._settings = self._load_initial()
+
+    def _load_initial(self) -> AppSettings:
+        defaults = AppSettings(
+            icloud_username=os.getenv("ICLOUD_USERNAME", "").strip(),
+            icloud_password=os.getenv("ICLOUD_PASSWORD", ""),
+            icloud_data_dir=os.getenv("ICLOUD_DATA_DIR", "/data/icloud").strip() or "/data/icloud",
+            telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
+            telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", "").strip(),
+            webui_auth_url=os.getenv("WEBUI_AUTH_URL", "http://localhost:8080").strip() or "http://localhost:8080",
+        )
+        if not self.path.exists():
+            return defaults
+
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return defaults
+
+        raw_password = str(raw.get("icloud_password", ""))
+        decrypted_password = (
+            _decrypt_password(raw_password, self._fernet)
+            if "icloud_password" in raw
+            else defaults.icloud_password
+        )
+
+        return AppSettings(
+            icloud_username=str(raw.get("icloud_username", defaults.icloud_username)).strip(),
+            icloud_password=decrypted_password,
+            icloud_data_dir=str(raw.get("icloud_data_dir", defaults.icloud_data_dir)).strip() or "/data/icloud",
+            telegram_bot_token=str(raw.get("telegram_bot_token", defaults.telegram_bot_token)).strip(),
+            telegram_chat_id=str(raw.get("telegram_chat_id", defaults.telegram_chat_id)).strip(),
+            webui_auth_url=str(raw.get("webui_auth_url", defaults.webui_auth_url)).strip() or "http://localhost:8080",
+        )
+
+    def get(self) -> AppSettings:
+        with self._lock:
+            return AppSettings(**asdict(self._settings))
+
+    def update(
+        self,
+        *,
+        icloud_username: str,
+        icloud_password: str | None = None,
+        icloud_data_dir: str,
+        telegram_bot_token: str | None = None,
+        telegram_chat_id: str,
+        webui_auth_url: str,
+    ) -> AppSettings:
+        with self._lock:
+            current = self._settings
+            password = (
+                current.icloud_password
+                if icloud_password is None or icloud_password == ""
+                else icloud_password
+            )
+            token = (
+                current.telegram_bot_token
+                if telegram_bot_token is None or telegram_bot_token.strip() == ""
+                else telegram_bot_token.strip()
+            )
+            updated = AppSettings(
+                icloud_username=icloud_username.strip(),
+                icloud_password=password,
+                icloud_data_dir=icloud_data_dir.strip() or "/data/icloud",
+                telegram_bot_token=token,
+                telegram_chat_id=telegram_chat_id.strip(),
+                webui_auth_url=webui_auth_url.strip() or "http://localhost:8080",
+            )
+
+            disk_payload = asdict(updated)
+            disk_payload["icloud_password"] = _encrypt_password(updated.icloud_password, self._fernet)
+
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path = self.path.with_suffix(".tmp")
+            tmp_path.write_text(json.dumps(disk_payload, indent=2), encoding="utf-8")
+            os.chmod(tmp_path, 0o600)
+            os.replace(tmp_path, self.path)
+            self._settings = updated
+            return AppSettings(**asdict(self._settings))
+
+
+def mask_secret(secret: str) -> str:
+    if not secret:
+        return "Not set"
+    if len(secret) <= 8:
+        return "•" * len(secret)
+    return f"{secret[:4]}…{secret[-4:]}"
