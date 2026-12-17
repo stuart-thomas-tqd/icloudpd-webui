@@ -1,0 +1,7 @@
+node_modules/
+test-results/
+playwright-report/
+test-config/
+__pycache__/
+*.py[cod]
+.pytest_cache/

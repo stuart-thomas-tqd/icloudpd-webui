@@ -3,7 +3,7 @@
   --bg: #f4f7fb;
   --panel: #ffffff;
   --text: #172033;
-  --muted: #68748a;
+  --muted: #5f6b80;
   --border: #e4e9f2;
   --primary: #2563eb;
   --primary-hover: #1d4ed8;
@@ -168,7 +168,7 @@ input::placeholder { color: #a1aabc; }
 .output-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .output-heading h2 { margin: 4px 0 0; font-size: 17px; }
 .source-badge { margin-left: 6px; border-radius: 5px; background: #edf4ff; color: #3567bd; padding: 3px 7px; font-size: 11px; vertical-align: 2px; }
-.live-indicator { border: 0; background: #f3faf6; color: #24835a; }
+.live-indicator { border: 0; background: #f3faf6; color: #1d7049; }
 .live-indicator span { width: 7px; height: 7px; }
 pre {
   min-height: 230px;
