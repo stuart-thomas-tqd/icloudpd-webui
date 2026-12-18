@@ -238,7 +238,11 @@ docker compose -f docker-compose.source.example.yml up -d --force-recreate
 
 ## Published container
 
-The GitHub Actions workflow in `.github/workflows/publish-container.yml` publishes the container to GitHub Container Registry on version tags and manual runs.
+The GitHub Actions workflow in `.github/workflows/publish-container.yml` publishes the container to GitHub Container Registry when a `v*` version tag is pushed. It updates both `latest` and the matching version tag.
+
+Pull requests from this repository publish test images through `.github/workflows/publish-beta-container.yml`. Each PR receives a rolling `beta-pr-<number>` tag and an immutable `beta-pr-<number>-<commitSHA>` tag.
+
+Beta publishing is opt-in. Use the pull request template checkbox **Publish Beta: True**. Beta images publish only for same-repository pull requests.
 
 The example Compose file uses:
 

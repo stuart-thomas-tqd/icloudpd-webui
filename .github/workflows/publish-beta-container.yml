@@ -1,0 +1,89 @@
+name: Publish beta container
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: beta-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  publish-beta:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_PR_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_PR_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          EVENT_PR_BODY: ${{ github.event.pull_request.body }}
+        shell: bash
+        run: |
+          set -e
+
+          pr_number="$EVENT_PR_NUMBER"
+          pr_sha="$EVENT_PR_SHA"
+          pr_repo="$EVENT_PR_REPO"
+          pr_body="$EVENT_PR_BODY"
+
+          if grep -Eq '^- \[[xX]\] Publish Beta: True$' <<< "$pr_body"; then
+            should_publish=true
+          else
+            should_publish=false
+          fi
+
+          if [ "$pr_repo" != "$GITHUB_REPOSITORY" ]; then
+            echo "Beta publishing is only allowed for same-repository pull requests."
+            should_publish=false
+          fi
+
+          echo "number=$pr_number" >> "$GITHUB_OUTPUT"
+          echo "sha=$pr_sha" >> "$GITHUB_OUTPUT"
+          echo "publish=$should_publish" >> "$GITHUB_OUTPUT"
+          echo "Publish beta: $should_publish (PR #$pr_number)"
+
+      - name: Check out pull request
+        if: steps.pr.outputs.publish == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr.outputs.sha }}
+
+      - name: Set up Docker Buildx
+        if: steps.pr.outputs.publish == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: steps.pr.outputs.publish == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract beta container metadata
+        if: steps.pr.outputs.publish == 'true'
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=beta-pr-${{ steps.pr.outputs.number }}
+            type=raw,value=beta-pr-${{ steps.pr.outputs.number }}-${{ steps.pr.outputs.sha }}
+
+      - name: Build and publish beta container
+        if: steps.pr.outputs.publish == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: false
