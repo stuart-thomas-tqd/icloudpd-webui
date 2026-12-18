@@ -192,7 +192,7 @@ docker compose -f docker-compose.source.example.yml up -d --force-recreate
 
 ## Published container
 
-The GitHub Actions workflow in `.github/workflows/publish-container.yml` publishes the container to GitHub Container Registry on pushes to `main`, version tags, and manual runs.
+The GitHub Actions workflow in `.github/workflows/publish-container.yml` publishes the container to GitHub Container Registry on version tags and manual runs.
 
 The example Compose file uses:
 
