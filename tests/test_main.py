@@ -47,6 +47,8 @@ def test_dashboard_and_settings_pages_render(client: TestClient) -> None:
     assert "Detect chat ID" in settings.text
     assert 'name="telegram_chat_id"' in settings.text
     assert 'name="data_dir"' not in settings.text
+    assert "Send test notification" in settings.text
+    assert "Send periodic Telegram status reports" in settings.text
 
 
 def test_save_settings_redirects(client: TestClient) -> None:
@@ -59,6 +61,8 @@ def test_save_settings_redirects(client: TestClient) -> None:
                 "telegram_bot_token": "",
                 "telegram_chat_id": "",
                 "webui_auth_url": "http://localhost:8080",
+                "telegram_reports_enabled": "true",
+                "telegram_report_interval_hours": "24",
             },
             follow_redirects=False,
         )
@@ -66,6 +70,8 @@ def test_save_settings_redirects(client: TestClient) -> None:
     assert response.status_code == 303
     assert response.headers["location"] == "/settings?saved=1"
     update.assert_called_once()
+    assert update.call_args.kwargs["telegram_reports_enabled"] is True
+    assert update.call_args.kwargs["telegram_report_interval_hours"] == 24
 
 
 def test_detect_chat_id_success_saves_result(client: TestClient) -> None:
@@ -102,3 +108,69 @@ def test_detect_chat_id_error_redirects_with_message(client: TestClient) -> None
     assert response.status_code == 303
     assert "telegram_error=" in response.headers["location"]
     assert "No+recent+messages" in response.headers["location"]
+
+
+def test_send_test_notification(client: TestClient) -> None:
+    current = main.config_store.get()
+    current = current.__class__(
+        icloud_username=current.icloud_username,
+        icloud_password=current.icloud_password,
+        icloud_data_dir=current.icloud_data_dir,
+        telegram_bot_token="123:token",
+        telegram_chat_id="-100123",
+        webui_auth_url=current.webui_auth_url,
+        telegram_reports_enabled=current.telegram_reports_enabled,
+        telegram_report_interval_hours=current.telegram_report_interval_hours,
+    )
+    with (
+        patch.object(main.config_store, "get", return_value=current),
+        patch.object(main, "send_telegram_message", new=AsyncMock()) as send,
+    ):
+        response = client.post(
+            "/telegram/test",
+            data={"telegram_bot_token": "", "telegram_chat_id": ""},
+            follow_redirects=False,
+        )
+
+    assert response.status_code == 303
+    assert "telegram_test=1" in response.headers["location"]
+    send.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_periodic_report_sends_status_when_auth_is_valid() -> None:
+    cfg = main.config_store.get()
+    status = {
+        "file_count": 248,
+        "sync": {"state": "idle"},
+    }
+    with (
+        patch.object(main.auth_mgr, "start_or_restart", return_value={"state": "ok", "message": "Authenticated"}),
+        patch.object(main, "_collect_status", return_value=status),
+        patch.object(main, "send_status_report", new=AsyncMock()) as report,
+    ):
+        await main._send_periodic_report(cfg)
+
+    report.assert_awaited_once()
+    assert report.await_args.kwargs["auth_state"] == "ok"
+    assert report.await_args.kwargs["photo_count"] == 248
+
+
+@pytest.mark.asyncio
+async def test_periodic_report_sends_auth_alert_once_per_state() -> None:
+    cfg = main.config_store.get()
+    status = {"file_count": 248, "sync": {"state": "idle"}}
+    main._last_auth_alert_state = None
+    with (
+        patch.object(
+            main.auth_mgr,
+            "start_or_restart",
+            return_value={"state": "auth_required", "message": "Session expired"},
+        ),
+        patch.object(main, "_collect_status", return_value=status),
+        patch.object(main, "send_auth_renewal_alert", new=AsyncMock()) as alert,
+    ):
+        await main._send_periodic_report(cfg)
+        await main._send_periodic_report(cfg)
+
+    alert.assert_awaited_once()

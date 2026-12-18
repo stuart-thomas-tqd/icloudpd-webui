@@ -168,6 +168,15 @@ Open **Settings** to configure the following values.
 | Telegram bot token | Bot token from BotFather |
 | Telegram chat ID | Destination chat or channel ID |
 | WebUI auth URL | Public or local URL used in authentication alerts |
+| Periodic reports | Send Telegram status reports at a configured interval |
+
+Use **Send test notification** to verify the bot token and chat ID. Enable periodic reports and choose a 1-hour to 7-day interval to receive:
+
+- The number of photos currently stored
+- Current authentication state
+- Current sync state
+
+When authentication becomes invalid or requires renewal, the app sends an authentication-required alert. The alert is repeated only when the invalid state changes, avoiding repeated notifications for the same problem.
 
 Leaving a password or bot-token field blank preserves the existing value. Credentials are written to the encrypted settings file inside the `icloud_config` volume.
 

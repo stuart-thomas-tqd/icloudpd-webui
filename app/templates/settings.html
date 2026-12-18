@@ -28,6 +28,13 @@
 </div>
 {% endif %}
 
+{% if telegram_test %}
+<div class="notice" role="status">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+  Test Telegram notification sent.
+</div>
+{% endif %}
+
 <form class="settings-form" method="post" action="/settings">
   <section class="form-card">
     <div class="form-card-heading">
@@ -73,6 +80,21 @@
           <button class="button secondary" type="submit" formaction="/telegram/detect-chat-id">Detect chat ID</button>
         </div>
       </label>
+    </div>
+    <div class="telegram-options">
+      <label class="check-label">
+        <input type="checkbox" name="telegram_reports_enabled" value="true"{% if status.telegram_reports_enabled %} checked{% endif %}>
+        <span>Send periodic Telegram status reports</span>
+      </label>
+      <label class="field interval-field">
+        <span>Report interval</span>
+        <select name="telegram_report_interval_hours">
+          {% for hours in [1, 6, 12, 24, 168] %}
+          <option value="{{ hours }}"{% if status.telegram_report_interval_hours == hours %} selected{% endif %}>{{ hours }} hour{% if hours != 1 %}s{% endif %}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="button secondary" type="submit" formaction="/telegram/test">Send test notification</button>
     </div>
   </section>
 

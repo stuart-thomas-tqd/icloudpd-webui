@@ -56,6 +56,8 @@ class AppSettings:
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     webui_auth_url: str = "http://localhost:8080"
+    telegram_reports_enabled: bool = False
+    telegram_report_interval_hours: int = 24
 
 
 class ConfigStore:
@@ -67,6 +69,10 @@ class ConfigStore:
         self._settings = self._load_initial()
 
     def _load_initial(self) -> AppSettings:
+        try:
+            report_interval_hours = int(os.getenv("TELEGRAM_REPORT_INTERVAL_HOURS", "24").strip() or "24")
+        except ValueError:
+            report_interval_hours = 24
         defaults = AppSettings(
             icloud_username=os.getenv("ICLOUD_USERNAME", "").strip(),
             icloud_password=os.getenv("ICLOUD_PASSWORD", ""),
@@ -74,6 +80,8 @@ class ConfigStore:
             telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
             telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", "").strip(),
             webui_auth_url=os.getenv("WEBUI_AUTH_URL", "http://localhost:8080").strip() or "http://localhost:8080",
+            telegram_reports_enabled=os.getenv("TELEGRAM_REPORTS_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"},
+            telegram_report_interval_hours=max(1, min(168, report_interval_hours)),
         )
         if not self.path.exists():
             return defaults
@@ -97,6 +105,16 @@ class ConfigStore:
             telegram_bot_token=str(raw.get("telegram_bot_token", defaults.telegram_bot_token)).strip(),
             telegram_chat_id=str(raw.get("telegram_chat_id", defaults.telegram_chat_id)).strip(),
             webui_auth_url=str(raw.get("webui_auth_url", defaults.webui_auth_url)).strip() or "http://localhost:8080",
+            telegram_reports_enabled=bool(raw.get("telegram_reports_enabled", defaults.telegram_reports_enabled)),
+            telegram_report_interval_hours=max(
+                1,
+                min(
+                    168,
+                    int(raw.get("telegram_report_interval_hours", defaults.telegram_report_interval_hours))
+                    if str(raw.get("telegram_report_interval_hours", "")).isdigit()
+                    else defaults.telegram_report_interval_hours,
+                ),
+            ),
         )
 
     def get(self) -> AppSettings:
@@ -112,6 +130,8 @@ class ConfigStore:
         telegram_bot_token: str | None = None,
         telegram_chat_id: str,
         webui_auth_url: str,
+        telegram_reports_enabled: bool = False,
+        telegram_report_interval_hours: int = 24,
     ) -> AppSettings:
         with self._lock:
             current = self._settings
@@ -132,6 +152,8 @@ class ConfigStore:
                 telegram_bot_token=token,
                 telegram_chat_id=telegram_chat_id.strip(),
                 webui_auth_url=webui_auth_url.strip() or "http://localhost:8080",
+                telegram_reports_enabled=telegram_reports_enabled,
+                telegram_report_interval_hours=max(1, min(168, telegram_report_interval_hours)),
             )
 
             disk_payload = asdict(updated)

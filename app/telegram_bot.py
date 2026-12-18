@@ -73,3 +73,19 @@ async def send_auth_renewal_alert(settings: AppSettings, reason: str) -> None:
         f"Complete 2FA/auth here: {settings.webui_auth_url}"
     )
     await send_telegram_message(settings, text)
+
+
+async def send_status_report(
+    settings: AppSettings,
+    *,
+    auth_state: str,
+    photo_count: int,
+    sync_state: str,
+) -> None:
+    text = (
+        "📸 *iCloudPD Status Report*\n"
+        f"Photos stored: `{photo_count:,}`\n"
+        f"Authentication: `{auth_state}`\n"
+        f"Sync: `{sync_state}`"
+    )
+    await send_telegram_message(settings, text)

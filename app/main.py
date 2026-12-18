@@ -1,4 +1,7 @@
 import os
+import asyncio
+from contextlib import asynccontextmanager
+from dataclasses import replace
 from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
@@ -13,20 +16,91 @@ import httpx
 from .auth_runner import AuthManager, AuthState
 from .config_store import CONFIG_PATH, ConfigStore
 from .sync_runner import SyncManager
-from .telegram_bot import discover_chat_id
+from .telegram_bot import (
+    discover_chat_id,
+    send_auth_renewal_alert,
+    send_status_report,
+    send_telegram_message,
+)
 
 DEFAULT_COOKIE_DIR = os.getenv("ICLOUDPD_COOKIE_DIR", "/config")
 DEFAULT_DATA_DIR = os.getenv("ICLOUD_DATA_DIR", "/data/icloud")
 
-app = FastAPI(title="icloudpd Web UI", version="0.1.0")
-
 config_store = ConfigStore(CONFIG_PATH)
 auth_mgr = AuthManager()
 sync_mgr = SyncManager()
+_periodic_task: asyncio.Task | None = None
+_last_auth_alert_state: str | None = None
+
+app = FastAPI(title="icloudpd Web UI", version="0.1.0")
 
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+
+
+async def _send_periodic_report(cfg: Any) -> None:
+    global _last_auth_alert_state
+    auth_status = await asyncio.to_thread(
+        auth_mgr.start_or_restart,
+        cfg.icloud_username,
+        cfg.icloud_password,
+        DEFAULT_COOKIE_DIR,
+    )
+    status = _collect_status()
+    auth_state = auth_status["state"]
+
+    if auth_state == "ok":
+        _last_auth_alert_state = None
+        try:
+            await send_status_report(
+                cfg,
+                auth_state=auth_state,
+                photo_count=status["file_count"],
+                sync_state=status["sync"]["state"],
+            )
+        except (RuntimeError, JSONDecodeError, httpx.HTTPError):
+            pass
+    elif auth_state in {"auth_required", "awaiting_2fa", "error"}:
+        if _last_auth_alert_state != auth_state:
+            try:
+                await send_auth_renewal_alert(cfg, auth_status["message"])
+                _last_auth_alert_state = auth_state
+            except (RuntimeError, JSONDecodeError, httpx.HTTPError):
+                pass
+
+
+async def _periodic_reports_loop() -> None:
+    while True:
+        cfg = config_store.get()
+        if cfg.telegram_reports_enabled:
+            interval_seconds = max(1, cfg.telegram_report_interval_hours) * 3600
+            if sync_mgr.status().get("running"):
+                await asyncio.sleep(min(interval_seconds, 300))
+                continue
+            await _send_periodic_report(cfg)
+        else:
+            interval_seconds = 3600
+
+        await asyncio.sleep(interval_seconds)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    global _periodic_task
+    _periodic_task = asyncio.create_task(_periodic_reports_loop())
+    try:
+        yield
+    finally:
+        if _periodic_task is not None:
+            _periodic_task.cancel()
+            try:
+                await _periodic_task
+            except asyncio.CancelledError:
+                pass
+
+
+app.router.lifespan_context = lifespan
 
 
 def _active_output(auth_status: dict[str, Any], sync_status: dict[str, Any]) -> dict[str, Any]:
@@ -77,6 +151,8 @@ def _collect_status() -> dict[str, Any]:
         "cookie_dir_exists": cookie_dir.exists(),
         "telegram_chat_id": cfg.telegram_chat_id,
         "webui_auth_url": cfg.webui_auth_url,
+        "telegram_reports_enabled": cfg.telegram_reports_enabled,
+        "telegram_report_interval_hours": cfg.telegram_report_interval_hours,
         "file_count": file_count,
         "total_bytes": total_bytes,
         "auth": auth_status,
@@ -107,6 +183,7 @@ def settings_page(
     detected: bool = False,
     chat_id: str = "",
     telegram_error: str = "",
+    telegram_test: bool = False,
 ) -> HTMLResponse:
     status = _collect_status()
     return templates.TemplateResponse(
@@ -120,6 +197,7 @@ def settings_page(
             "detected": detected,
             "chat_id": chat_id,
             "telegram_error": telegram_error,
+            "telegram_test": telegram_test,
         },
     )
 
@@ -141,6 +219,8 @@ def save_settings(
     telegram_bot_token: str = Form(""),
     telegram_chat_id: str = Form(""),
     webui_auth_url: str = Form("http://localhost:8080"),
+    telegram_reports_enabled: bool = Form(False),
+    telegram_report_interval_hours: int = Form(24),
 ) -> RedirectResponse:
     current = config_store.get()
     config_store.update(
@@ -150,6 +230,8 @@ def save_settings(
         telegram_bot_token=telegram_bot_token if telegram_bot_token.strip() else None,
         telegram_chat_id=telegram_chat_id.strip() or current.telegram_chat_id,
         webui_auth_url=webui_auth_url.strip() or current.webui_auth_url or "http://localhost:8080",
+        telegram_reports_enabled=telegram_reports_enabled,
+        telegram_report_interval_hours=telegram_report_interval_hours,
     )
     return RedirectResponse(url="/settings?saved=1", status_code=303)
 
@@ -178,12 +260,44 @@ async def detect_telegram_chat_id(
         telegram_bot_token=telegram_bot_token.strip() or None,
         telegram_chat_id=detected_chat_id,
         webui_auth_url=current.webui_auth_url,
+        telegram_reports_enabled=current.telegram_reports_enabled,
+        telegram_report_interval_hours=current.telegram_report_interval_hours,
     )
     params = urlencode({"detected": "1", "chat_id": detected_chat_id})
     return RedirectResponse(
         url=f"/settings?{params}",
         status_code=303,
     )
+
+
+@app.post("/telegram/test")
+async def test_telegram_notification(
+    telegram_bot_token: str = Form(""),
+    telegram_chat_id: str = Form(""),
+) -> RedirectResponse:
+    current = config_store.get()
+    settings = replace(
+        current,
+        telegram_bot_token=telegram_bot_token.strip() or current.telegram_bot_token,
+        telegram_chat_id=telegram_chat_id.strip() or current.telegram_chat_id,
+    )
+    if not settings.telegram_bot_token:
+        params = urlencode({"telegram_error": "Telegram bot token is not set."})
+        return RedirectResponse(url=f"/settings?{params}", status_code=303)
+    if not settings.telegram_chat_id:
+        params = urlencode({"telegram_error": "Telegram chat ID is not set."})
+        return RedirectResponse(url=f"/settings?{params}", status_code=303)
+
+    try:
+        await send_telegram_message(
+            settings,
+            "✅ *iCloudPD Test Notification*\nTelegram notifications are working.",
+        )
+        params = urlencode({"telegram_test": "1"})
+    except (RuntimeError, ValueError, JSONDecodeError, httpx.HTTPError) as exc:
+        params = urlencode({"telegram_error": str(exc)})
+
+    return RedirectResponse(url=f"/settings?{params}", status_code=303)
 
 
 @app.post("/auth/check")

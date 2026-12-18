@@ -39,6 +39,12 @@ async function mockBackend(page) {
       headers: { Location: "/settings?detected=1&chat_id=-100123456" },
     })
   );
+  await page.route("**/telegram/test", (route) =>
+    route.fulfill({
+      status: 303,
+      headers: { Location: "/settings?telegram_test=1" },
+    })
+  );
 }
 
 test("dashboard renders and passes accessibility checks", async ({ page }) => {
@@ -62,6 +68,9 @@ test("settings contains Telegram chat detection", async ({ page }) => {
 
   await page.getByRole("button", { name: "Detect chat ID" }).click();
   await expect(page.getByText("Telegram chat detected: -100123456")).toBeVisible();
+
+  await page.getByRole("button", { name: "Send test notification" }).click();
+  await expect(page.getByText("Test Telegram notification sent.")).toBeVisible();
 
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);

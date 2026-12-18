@@ -38,3 +38,20 @@ def test_password_is_encrypted_on_disk(config_store: ConfigStore) -> None:
     disk_payload = config_store.path.read_text(encoding="utf-8")
     assert "clear-password" not in disk_payload
     assert "enc:v1:" in disk_payload
+
+
+def test_periodic_report_settings_are_persisted(config_store: ConfigStore) -> None:
+    updated = config_store.update(
+        icloud_username="person@example.com",
+        icloud_password="secret",
+        icloud_data_dir="/photos",
+        telegram_bot_token="123:token",
+        telegram_chat_id="-100123",
+        webui_auth_url="http://localhost:8080",
+        telegram_reports_enabled=True,
+        telegram_report_interval_hours=168,
+    )
+
+    assert updated.telegram_reports_enabled is True
+    assert updated.telegram_report_interval_hours == 168
+    assert config_store.get().telegram_report_interval_hours == 168
