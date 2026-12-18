@@ -165,6 +165,7 @@ Open **Settings** to configure the following values.
 | --- | --- |
 | Apple ID | iCloud account name |
 | Password | iCloud account password |
+| Stop after already-synced files | Pass `--until-found` to icloudpd; `0` disables this limit |
 | Telegram bot token | Bot token from BotFather |
 | Telegram chat ID | Destination chat or channel ID |
 | WebUI auth URL | Public or local URL used in authentication alerts |

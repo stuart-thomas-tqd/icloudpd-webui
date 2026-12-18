@@ -242,6 +242,7 @@ class SyncManager:
         data_dir: str,
         cookie_dir: str = "/config",
         dry_run: bool = False,
+        until_found: int = 0,
         auth_manager: Any = None,
     ) -> dict:
         clean_user = (username or "").strip()
@@ -289,6 +290,8 @@ class SyncManager:
         ]
         if dry_run:
             cmd.append("--dry-run")
+        if until_found > 0:
+            cmd.extend(["--until-found", str(until_found)])
 
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"

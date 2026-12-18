@@ -55,6 +55,11 @@
         <span>Password <small>{{ "Set" if status.has_password else "Not set" }}</small></span>
         <input type="password" name="password" autocomplete="new-password" placeholder="Leave blank to keep existing">
       </label>
+      <label class="field">
+        <span>Stop after already-synced files</span>
+        <input type="number" name="icloud_until_found" value="{{ status.icloud_until_found or 0 }}" min="0" step="1" aria-describedby="until-found-help">
+        <small id="until-found-help">Enter 0 to keep running normally. Otherwise, stop after this many existing files are found.</small>
+      </label>
     </div>
   </section>
 

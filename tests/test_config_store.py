@@ -45,6 +45,7 @@ def test_periodic_report_settings_are_persisted(config_store: ConfigStore) -> No
         icloud_username="person@example.com",
         icloud_password="secret",
         icloud_data_dir="/photos",
+        icloud_until_found=25,
         telegram_bot_token="123:token",
         telegram_chat_id="-100123",
         webui_auth_url="http://localhost:8080",
@@ -55,3 +56,18 @@ def test_periodic_report_settings_are_persisted(config_store: ConfigStore) -> No
     assert updated.telegram_reports_enabled is True
     assert updated.telegram_report_interval_hours == 168
     assert config_store.get().telegram_report_interval_hours == 168
+
+
+def test_until_found_setting_is_persisted(config_store: ConfigStore) -> None:
+    updated = config_store.update(
+        icloud_username="person@example.com",
+        icloud_password="secret",
+        icloud_data_dir="/photos",
+        icloud_until_found=25,
+        telegram_bot_token="",
+        telegram_chat_id="",
+        webui_auth_url="http://localhost:8080",
+    )
+
+    assert updated.icloud_until_found == 25
+    assert config_store.get().icloud_until_found == 25

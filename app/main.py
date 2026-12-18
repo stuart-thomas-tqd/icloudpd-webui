@@ -147,6 +147,7 @@ def _collect_status() -> dict[str, Any]:
         "has_telegram_token": bool(cfg.telegram_bot_token),
         "username": cfg.icloud_username,
         "data_dir": str(data_dir),
+        "icloud_until_found": cfg.icloud_until_found,
         "cookie_dir": str(cookie_dir),
         "cookie_dir_exists": cookie_dir.exists(),
         "telegram_chat_id": cfg.telegram_chat_id,
@@ -216,6 +217,7 @@ def api_sync_status() -> JSONResponse:
 def save_settings(
     username: str = Form(""),
     password: str = Form(""),
+    icloud_until_found: int = Form(0),
     telegram_bot_token: str = Form(""),
     telegram_chat_id: str = Form(""),
     webui_auth_url: str = Form("http://localhost:8080"),
@@ -227,6 +229,7 @@ def save_settings(
         icloud_username=username.strip(),
         icloud_password=password if password else None,
         icloud_data_dir=DEFAULT_DATA_DIR,
+        icloud_until_found=max(0, icloud_until_found),
         telegram_bot_token=telegram_bot_token if telegram_bot_token.strip() else None,
         telegram_chat_id=telegram_chat_id.strip() or current.telegram_chat_id,
         webui_auth_url=webui_auth_url.strip() or current.webui_auth_url or "http://localhost:8080",
@@ -257,6 +260,7 @@ async def detect_telegram_chat_id(
         icloud_username=current.icloud_username,
         icloud_password=current.icloud_password,
         icloud_data_dir=DEFAULT_DATA_DIR,
+        icloud_until_found=current.icloud_until_found,
         telegram_bot_token=telegram_bot_token.strip() or None,
         telegram_chat_id=detected_chat_id,
         webui_auth_url=current.webui_auth_url,
@@ -328,6 +332,7 @@ def sync_resume(dry_run: bool = Form(False)) -> RedirectResponse:
         data_dir=DEFAULT_DATA_DIR,
         cookie_dir=DEFAULT_COOKIE_DIR,
         dry_run=dry_run,
+        until_found=cfg.icloud_until_found,
         auth_manager=auth_mgr,
     )
     return RedirectResponse(url="/", status_code=303)
