@@ -2,6 +2,9 @@
 
 A Docker-based web interface for running and monitoring [icloudpd](https://github.com/icloud-photos-downloader/icloud_photos_downloader). The interface provides iCloud authentication, two-factor authentication, photo sync controls, Telegram alerts, live process output, and persistent settings.
 
+> [!WARNING]
+> The application is designed to handle credentials securely, but it has no built-in authentication for the Web UI. This warning does not indicate an encryption or credential-storage flaw; the concern is that any user who can reach the Web UI can access its settings and controls. Do not expose port `8080` directly to the internet or an untrusted network. When remote access is required, place the Web UI behind an authenticated reverse proxy or access-control service, such as Authelia, Authentik, Cloudflare Access, or a VPN.
+
 ## Features
 
 - View iCloud authentication and photo-sync status
