@@ -46,6 +46,7 @@ def test_dashboard_and_settings_pages_render(client: TestClient) -> None:
     assert settings.status_code == 200
     assert "Detect chat ID" in settings.text
     assert 'name="telegram_chat_id"' in settings.text
+    assert 'name="data_dir"' not in settings.text
 
 
 def test_save_settings_redirects(client: TestClient) -> None:
@@ -55,7 +56,6 @@ def test_save_settings_redirects(client: TestClient) -> None:
             data={
                 "username": "person@example.com",
                 "password": "",
-                "data_dir": "/photos",
                 "telegram_bot_token": "",
                 "telegram_chat_id": "",
                 "webui_auth_url": "http://localhost:8080",

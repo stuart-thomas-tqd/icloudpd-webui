@@ -52,7 +52,7 @@ def _collect_status() -> dict[str, Any]:
     sync_status = sync_mgr.status()
     output = _active_output(auth_status, sync_status)
 
-    data_dir = Path(cfg.icloud_data_dir or DEFAULT_DATA_DIR)
+    data_dir = Path(DEFAULT_DATA_DIR)
     cookie_dir = Path(DEFAULT_COOKIE_DIR)
 
     file_count = 0
@@ -138,7 +138,6 @@ def api_sync_status() -> JSONResponse:
 def save_settings(
     username: str = Form(""),
     password: str = Form(""),
-    data_dir: str = Form(DEFAULT_DATA_DIR),
     telegram_bot_token: str = Form(""),
     telegram_chat_id: str = Form(""),
     webui_auth_url: str = Form("http://localhost:8080"),
@@ -147,7 +146,7 @@ def save_settings(
     config_store.update(
         icloud_username=username.strip(),
         icloud_password=password if password else None,
-        icloud_data_dir=data_dir.strip() or DEFAULT_DATA_DIR,
+        icloud_data_dir=DEFAULT_DATA_DIR,
         telegram_bot_token=telegram_bot_token if telegram_bot_token.strip() else None,
         telegram_chat_id=telegram_chat_id.strip() or current.telegram_chat_id,
         webui_auth_url=webui_auth_url.strip() or current.webui_auth_url or "http://localhost:8080",
@@ -175,7 +174,7 @@ async def detect_telegram_chat_id(
     config_store.update(
         icloud_username=current.icloud_username,
         icloud_password=current.icloud_password,
-        icloud_data_dir=current.icloud_data_dir,
+        icloud_data_dir=DEFAULT_DATA_DIR,
         telegram_bot_token=telegram_bot_token.strip() or None,
         telegram_chat_id=detected_chat_id,
         webui_auth_url=current.webui_auth_url,
@@ -212,7 +211,7 @@ def sync_resume(dry_run: bool = Form(False)) -> RedirectResponse:
     sync_mgr.resume_sync(
         username=cfg.icloud_username,
         password=cfg.icloud_password,
-        data_dir=cfg.icloud_data_dir or DEFAULT_DATA_DIR,
+        data_dir=DEFAULT_DATA_DIR,
         cookie_dir=DEFAULT_COOKIE_DIR,
         dry_run=dry_run,
         auth_manager=auth_mgr,

@@ -1,7 +1,8 @@
 services:
   icloudpd-webui:
     build:
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: dockerfile
     container_name: icloudpd-webui
     init: true
     ports:
@@ -12,9 +13,8 @@ services:
       - WEBUI_AUTH_URL=http://localhost:8080
     volumes:
       - icloud_config:/config
-      - icloud_photos:/data/icloud
+      - /absolute/path/to/icloud/photos:/data/icloud
     restart: unless-stopped
 
 volumes:
   icloud_config:
-  icloud_photos:
