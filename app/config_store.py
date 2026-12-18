@@ -1,4 +1,4 @@
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import json
 import os
 from pathlib import Path
@@ -56,6 +56,8 @@ class AppSettings:
     icloud_until_found: int = 0
     icloud_watch_interval: int = 3600
     auto_resume_sync: bool = False
+    auth_state: str = "unknown"
+    auth_message: str = "Authentication has not been checked yet"
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     webui_auth_url: str = "http://localhost:8080"
@@ -91,6 +93,8 @@ class ConfigStore:
             icloud_until_found=max(0, until_found),
             icloud_watch_interval=max(0, watch_interval),
             auto_resume_sync=os.getenv("ICLOUD_AUTO_RESUME_SYNC", "false").strip().lower() in {"1", "true", "yes", "on"},
+            auth_state="unknown",
+            auth_message="Authentication has not been checked yet",
             telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
             telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", "").strip(),
             webui_auth_url=os.getenv("WEBUI_AUTH_URL", "http://localhost:8080").strip() or "http://localhost:8080",
@@ -129,6 +133,8 @@ class ConfigStore:
                 else defaults.icloud_watch_interval,
             ),
             auto_resume_sync=bool(raw.get("auto_resume_sync", defaults.auto_resume_sync)),
+            auth_state=str(raw.get("auth_state", defaults.auth_state)).strip() or "unknown",
+            auth_message=str(raw.get("auth_message", defaults.auth_message)).strip() or "Authentication has not been checked yet",
             telegram_bot_token=str(raw.get("telegram_bot_token", defaults.telegram_bot_token)).strip(),
             telegram_chat_id=str(raw.get("telegram_chat_id", defaults.telegram_chat_id)).strip(),
             webui_auth_url=str(raw.get("webui_auth_url", defaults.webui_auth_url)).strip() or "http://localhost:8080",
@@ -157,6 +163,8 @@ class ConfigStore:
         icloud_until_found: int = 0,
         icloud_watch_interval: int = 3600,
         auto_resume_sync: bool = False,
+        auth_state: str | None = None,
+        auth_message: str | None = None,
         telegram_bot_token: str | None = None,
         telegram_chat_id: str,
         webui_auth_url: str,
@@ -182,6 +190,8 @@ class ConfigStore:
                 icloud_until_found=max(0, icloud_until_found),
                 icloud_watch_interval=max(0, icloud_watch_interval),
                 auto_resume_sync=auto_resume_sync,
+                auth_state=auth_state if auth_state is not None else current.auth_state,
+                auth_message=auth_message if auth_message is not None else current.auth_message,
                 telegram_bot_token=token,
                 telegram_chat_id=telegram_chat_id.strip(),
                 webui_auth_url=webui_auth_url.strip() or "http://localhost:8080",
@@ -189,6 +199,20 @@ class ConfigStore:
                 telegram_report_interval_hours=max(1, min(168, telegram_report_interval_hours)),
             )
 
+            disk_payload = asdict(updated)
+            disk_payload["icloud_password"] = _encrypt_password(updated.icloud_password, self._fernet)
+
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path = self.path.with_suffix(".tmp")
+            tmp_path.write_text(json.dumps(disk_payload, indent=2), encoding="utf-8")
+            os.chmod(tmp_path, 0o600)
+            os.replace(tmp_path, self.path)
+            self._settings = updated
+            return AppSettings(**asdict(self._settings))
+
+    def set_auth_status(self, state: str, message: str) -> AppSettings:
+        with self._lock:
+            updated = replace(self._settings, auth_state=state, auth_message=message)
             disk_payload = asdict(updated)
             disk_payload["icloud_password"] = _encrypt_password(updated.icloud_password, self._fernet)
 

@@ -6,9 +6,12 @@ import signal
 import subprocess
 import threading
 import time
+from typing import Any
 
 
 class AuthState(str, Enum):
+    UNKNOWN = "unknown"
+    CHECKING = "checking"
     OK = "ok"
     AUTH_REQUIRED = "auth_required"
     AWAITING_2FA = "awaiting_2fa"
@@ -41,8 +44,9 @@ PASSWORD_PROMPT_MARKERS = (
 
 @dataclass
 class AuthManager:
-    state: AuthState = AuthState.AUTH_REQUIRED
-    last_message: str = "Not started yet"
+    state: AuthState = AuthState.UNKNOWN
+    last_message: str = "Authentication has not been checked yet"
+    _status_store: Any = field(default=None, repr=False)
     _proc: subprocess.Popen[bytes] | None = field(default=None, repr=False)
     _password: str = field(default="", repr=False)
     _password_sent: bool = field(default=False, repr=False)
@@ -51,6 +55,23 @@ class AuthManager:
     _two_fa_event: threading.Event = field(default_factory=threading.Event, repr=False)
     _done_event: threading.Event = field(default_factory=threading.Event, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def set_status_store(self, status_store: Any) -> None:
+        self._status_store = status_store
+
+    def _set_status(self, state: AuthState, message: str) -> None:
+        with self._lock:
+            self.state = state
+            self.last_message = message
+            status_store = self._status_store
+        if status_store is not None:
+            status_store(state.value, message)
+
+    def mark_authenticated(self, message: str = "Session authenticated") -> None:
+        self._set_status(AuthState.OK, message)
+
+    def mark_auth_required(self, message: str = "Authentication is required") -> None:
+        self._set_status(AuthState.AUTH_REQUIRED, message)
 
     def clear_output(self) -> None:
         with self._lock:
@@ -210,17 +231,23 @@ class AuthManager:
             if flags["saw_auth_success"] or rc == 0:
                 self.state = AuthState.OK
                 self.last_message = "Session authenticated"
+                if self._status_store is not None:
+                    self._status_store("ok", "Session authenticated")
             elif self.state == AuthState.AWAITING_2FA:
                 self.last_message = (
                     self._output_lines[-1] if self._output_lines else "Awaiting 2FA code"
                 )
+                if self._status_store is not None:
+                    self._status_store("awaiting_2fa", self.last_message)
             else:
-                self.state = AuthState.ERROR
+                self.state = AuthState.AUTH_REQUIRED
                 self.last_message = (
                     self._output_lines[-1]
                     if self._output_lines
                     else f"Exited with code {rc}"
                 )
+                if self._status_store is not None:
+                    self._status_store("auth_required", self.last_message)
             self._done_event.set()
 
     def start_or_restart(
@@ -246,7 +273,7 @@ class AuthManager:
             self._output_lines = []
             self._password = password
             self._password_sent = False
-            self.state = AuthState.AUTH_REQUIRED
+            self.state = AuthState.CHECKING
             self.last_message = "Starting icloudpd auth check..."
 
             cmd = [

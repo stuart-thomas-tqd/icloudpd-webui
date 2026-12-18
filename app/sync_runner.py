@@ -50,6 +50,7 @@ class SyncManager:
     _last_pid: int | None = field(default=None, repr=False)
     _last_returncode: int | None = field(default=None, repr=False)
     _last_line_at: str | None = field(default=None, repr=False)
+    _auth_manager: Any = field(default=None, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def _status_locked(self) -> dict:
@@ -104,6 +105,9 @@ class SyncManager:
                     self._last_line_at = _utc_now_iso()
                     self._output_lines.append(line)
                     self.last_message = line
+            auth_manager = getattr(self, "_auth_manager", None)
+            if auth_manager is not None and hasattr(auth_manager, "mark_auth_required"):
+                auth_manager.mark_auth_required(line)
             return
         self._append_line(proc, line)
 
@@ -118,6 +122,8 @@ class SyncManager:
                 if self._proc is proc:
                     self.state = SyncState.AUTH_REQUIRED
                     self.last_message = buf.strip()
+            if hasattr(self._auth_manager, "mark_auth_required"):
+                self._auth_manager.mark_auth_required(buf.strip())
 
     def _reader_thread(self, proc: Any, dry_run: bool) -> None:
         stdout = proc.stdout
@@ -268,6 +274,7 @@ class SyncManager:
             self._last_line_at = None
             self.state = SyncState.RUNNING
             self.last_message = f"Starting {'dry run' if dry_run else 'sync'}..."
+            self._auth_manager = auth_manager
 
         if auth_manager is not None and hasattr(auth_manager, "clear_output"):
             auth_manager.clear_output()
@@ -315,6 +322,9 @@ class SyncManager:
                 self.state = SyncState.ERROR
                 self.last_message = f"Popen failed: {exc}"
                 return self._status_locked()
+
+        if hasattr(auth_manager, "mark_authenticated"):
+            auth_manager.mark_authenticated("Sync started successfully")
 
         with self._lock:
             self._proc = proc

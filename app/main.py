@@ -27,7 +27,16 @@ DEFAULT_COOKIE_DIR = os.getenv("ICLOUDPD_COOKIE_DIR", "/config")
 DEFAULT_DATA_DIR = os.getenv("ICLOUD_DATA_DIR", "/data/icloud")
 
 config_store = ConfigStore(CONFIG_PATH)
-auth_mgr = AuthManager()
+_startup_cfg = config_store.get()
+try:
+    _startup_auth_state = AuthState(_startup_cfg.auth_state)
+except ValueError:
+    _startup_auth_state = AuthState.UNKNOWN
+auth_mgr = AuthManager(
+    state=_startup_auth_state,
+    last_message=_startup_cfg.auth_message,
+)
+auth_mgr.set_status_store(config_store.set_auth_status)
 sync_mgr = SyncManager()
 _periodic_task: asyncio.Task | None = None
 _last_auth_alert_state: str | None = None

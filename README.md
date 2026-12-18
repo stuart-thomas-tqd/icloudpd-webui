@@ -5,6 +5,7 @@ A Docker-based web interface for running and monitoring [icloudpd](https://githu
 ## Features
 
 - View iCloud authentication and photo-sync status
+- Persist authentication status across container restarts
 - Start authentication checks and submit 2FA codes
 - Start, dry-run, or stop photo synchronization
 - Monitor iCloud continuously with a configurable watch interval
@@ -189,6 +190,8 @@ Use **Send test notification** to verify the bot token and chat ID. Enable perio
 When authentication becomes invalid or requires renewal, the app sends an authentication-required alert. The alert is repeated only when the invalid state changes, avoiding repeated notifications for the same problem.
 
 Leaving a password or bot-token field blank preserves the existing value. Credentials are written to the encrypted settings file inside the `icloud_config` volume.
+
+Authentication status is stored across container restarts. A restart does not mark authentication as expired; successful sync startup counts as authenticated, while a failed authentication check or an authentication-required sync response changes the stored status to `auth_required`.
 
 ## Telegram chat detection
 

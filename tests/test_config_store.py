@@ -93,3 +93,15 @@ def test_auto_resume_sync_is_opt_in(config_store: ConfigStore) -> None:
 
     assert updated.auto_resume_sync is True
     assert config_store.get().auto_resume_sync is True
+
+
+def test_auth_status_is_persisted(config_store: ConfigStore) -> None:
+    updated = config_store.set_auth_status(
+        "ok",
+        "Session authenticated",
+    )
+
+    assert updated.auth_state == "ok"
+    assert updated.auth_message == "Session authenticated"
+    assert config_store.get().auth_state == "ok"
+    assert config_store.get().auth_message == "Session authenticated"
