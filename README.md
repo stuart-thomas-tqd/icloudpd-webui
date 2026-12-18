@@ -23,13 +23,13 @@ A Docker-based web interface for running and monitoring [icloudpd](https://githu
 
 No repository download or source build is required.
 
+### Linux and macOS
+
 1. Download the Compose example:
 
    ```bash
-   curl.exe -O https://raw.githubusercontent.com/stuart-thomas-tqd/icloudpd-webui/main/docker-compose.example.yml
+   curl -O https://raw.githubusercontent.com/stuart-thomas-tqd/icloudpd-webui/main/docker-compose.example.yml
    ```
-
-   On macOS or Linux, use `curl -O` instead of `curl.exe`.
 
 2. Rename the downloaded file to `docker-compose.yml`:
 
@@ -37,7 +37,29 @@ No repository download or source build is required.
    mv docker-compose.example.yml docker-compose.yml
    ```
 
-   In Windows PowerShell:
+3. Open `docker-compose.yml` and change the left side of this mount:
+
+   ```yaml
+   - /home/username/Pictures/iCloudPD:/data/icloud
+   ```
+
+   Replace `/home/username/Pictures/iCloudPD` with the folder where photos should be backed up.
+
+4. Start the application. Docker will download the published image automatically:
+
+   ```bash
+   docker compose up -d
+   ```
+
+### Windows PowerShell
+
+1. Download the Compose example:
+
+   ```powershell
+   Invoke-WebRequest -Uri "https://raw.githubusercontent.com/stuart-thomas-tqd/icloudpd-webui/main/docker-compose.example.yml" -OutFile "docker-compose.example.yml"
+   ```
+
+2. Rename the downloaded file to `docker-compose.yml`:
 
    ```powershell
    Rename-Item docker-compose.example.yml docker-compose.yml
@@ -51,21 +73,23 @@ No repository download or source build is required.
 
    Replace `C:/Users/YourName/Pictures/iCloudPD` with the folder where photos should be backed up.
 
-4. Start the application. Docker will download the published image automatically:
+4. Start the application. Docker Desktop will download the published image automatically:
 
-   ```bash
+   ```powershell
    docker compose up -d
    ```
 
-5. Open <http://localhost:8080>.
-6. Open **Settings** and configure:
+### Complete setup
+
+1. Open <http://localhost:8080>.
+2. Open **Settings** and configure:
    - Apple ID
    - Password
    - Telegram settings, if desired
    - WebUI auth URL
-7. Save the settings.
-8. Return to the **Dashboard** and use **Run auth check**.
-9. If iCloud asks for 2FA, enter the code in the 2FA field and submit it.
+3. Save the settings.
+4. Return to the **Dashboard** and use **Run auth check**.
+5. If iCloud asks for 2FA, enter the code in the 2FA field and submit it.
 
 Docker will create the `icloud_config` volume for application settings and encryption keys. Downloaded photos are stored in the host folder selected in `docker-compose.yml`.
 
