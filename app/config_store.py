@@ -55,6 +55,7 @@ class AppSettings:
     icloud_data_dir: str = "/data/icloud"
     icloud_until_found: int = 0
     icloud_watch_interval: int = 3600
+    auto_resume_sync: bool = False
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     webui_auth_url: str = "http://localhost:8080"
@@ -89,6 +90,7 @@ class ConfigStore:
             icloud_data_dir=os.getenv("ICLOUD_DATA_DIR", "/data/icloud").strip() or "/data/icloud",
             icloud_until_found=max(0, until_found),
             icloud_watch_interval=max(0, watch_interval),
+            auto_resume_sync=os.getenv("ICLOUD_AUTO_RESUME_SYNC", "false").strip().lower() in {"1", "true", "yes", "on"},
             telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
             telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", "").strip(),
             webui_auth_url=os.getenv("WEBUI_AUTH_URL", "http://localhost:8080").strip() or "http://localhost:8080",
@@ -126,6 +128,7 @@ class ConfigStore:
                 if str(raw.get("icloud_watch_interval", "")).isdigit()
                 else defaults.icloud_watch_interval,
             ),
+            auto_resume_sync=bool(raw.get("auto_resume_sync", defaults.auto_resume_sync)),
             telegram_bot_token=str(raw.get("telegram_bot_token", defaults.telegram_bot_token)).strip(),
             telegram_chat_id=str(raw.get("telegram_chat_id", defaults.telegram_chat_id)).strip(),
             webui_auth_url=str(raw.get("webui_auth_url", defaults.webui_auth_url)).strip() or "http://localhost:8080",
@@ -153,6 +156,7 @@ class ConfigStore:
         icloud_data_dir: str,
         icloud_until_found: int = 0,
         icloud_watch_interval: int = 3600,
+        auto_resume_sync: bool = False,
         telegram_bot_token: str | None = None,
         telegram_chat_id: str,
         webui_auth_url: str,
@@ -177,6 +181,7 @@ class ConfigStore:
                 icloud_data_dir=icloud_data_dir.strip() or "/data/icloud",
                 icloud_until_found=max(0, icloud_until_found),
                 icloud_watch_interval=max(0, icloud_watch_interval),
+                auto_resume_sync=auto_resume_sync,
                 telegram_bot_token=token,
                 telegram_chat_id=telegram_chat_id.strip(),
                 webui_auth_url=webui_auth_url.strip() or "http://localhost:8080",

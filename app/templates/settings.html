@@ -66,6 +66,10 @@
         <small id="watch-interval-help">Seconds between checks. Enter 0 for a one-time run.</small>
       </label>
     </div>
+    <label class="check-label">
+      <input type="checkbox" name="auto_resume_sync" value="true"{% if status.auto_resume_sync %} checked{% endif %}>
+      <span>Automatically resume synchronization after a container restart</span>
+    </label>
   </section>
 
   <section class="form-card">

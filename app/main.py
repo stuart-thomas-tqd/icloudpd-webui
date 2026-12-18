@@ -88,6 +88,21 @@ async def _periodic_reports_loop() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     global _periodic_task
+    startup_cfg = config_store.get()
+    if (
+        startup_cfg.auto_resume_sync
+        and startup_cfg.icloud_username
+        and startup_cfg.icloud_password
+    ):
+        sync_mgr.resume_sync(
+            username=startup_cfg.icloud_username,
+            password=startup_cfg.icloud_password,
+            data_dir=DEFAULT_DATA_DIR,
+            cookie_dir=DEFAULT_COOKIE_DIR,
+            until_found=startup_cfg.icloud_until_found,
+            watch_interval=startup_cfg.icloud_watch_interval,
+            auth_manager=auth_mgr,
+        )
     _periodic_task = asyncio.create_task(_periodic_reports_loop())
     try:
         yield
@@ -149,6 +164,7 @@ def _collect_status() -> dict[str, Any]:
         "data_dir": str(data_dir),
         "icloud_until_found": cfg.icloud_until_found,
         "icloud_watch_interval": cfg.icloud_watch_interval,
+        "auto_resume_sync": cfg.auto_resume_sync,
         "cookie_dir": str(cookie_dir),
         "cookie_dir_exists": cookie_dir.exists(),
         "telegram_chat_id": cfg.telegram_chat_id,
@@ -220,6 +236,7 @@ def save_settings(
     password: str = Form(""),
     icloud_until_found: int = Form(0),
     icloud_watch_interval: int = Form(3600),
+    auto_resume_sync: bool = Form(False),
     telegram_bot_token: str = Form(""),
     telegram_chat_id: str = Form(""),
     webui_auth_url: str = Form("http://localhost:8080"),
@@ -233,6 +250,7 @@ def save_settings(
         icloud_data_dir=DEFAULT_DATA_DIR,
         icloud_until_found=max(0, icloud_until_found),
         icloud_watch_interval=max(0, icloud_watch_interval),
+        auto_resume_sync=auto_resume_sync,
         telegram_bot_token=telegram_bot_token if telegram_bot_token.strip() else None,
         telegram_chat_id=telegram_chat_id.strip() or current.telegram_chat_id,
         webui_auth_url=webui_auth_url.strip() or current.webui_auth_url or "http://localhost:8080",
@@ -265,6 +283,7 @@ async def detect_telegram_chat_id(
         icloud_data_dir=DEFAULT_DATA_DIR,
         icloud_until_found=current.icloud_until_found,
         icloud_watch_interval=current.icloud_watch_interval,
+        auto_resume_sync=current.auto_resume_sync,
         telegram_bot_token=telegram_bot_token.strip() or None,
         telegram_chat_id=detected_chat_id,
         webui_auth_url=current.webui_auth_url,

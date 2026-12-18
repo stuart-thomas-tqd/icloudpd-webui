@@ -60,6 +60,7 @@ def test_save_settings_redirects(client: TestClient) -> None:
                 "password": "",
                 "icloud_until_found": "25",
                 "icloud_watch_interval": "3600",
+                "auto_resume_sync": "true",
                 "telegram_bot_token": "",
                 "telegram_chat_id": "",
                 "webui_auth_url": "http://localhost:8080",
@@ -76,6 +77,51 @@ def test_save_settings_redirects(client: TestClient) -> None:
     assert update.call_args.kwargs["telegram_report_interval_hours"] == 24
     assert update.call_args.kwargs["icloud_until_found"] == 25
     assert update.call_args.kwargs["icloud_watch_interval"] == 3600
+    assert update.call_args.kwargs["auto_resume_sync"] is True
+
+
+@pytest.mark.asyncio
+async def test_startup_resumes_sync_only_when_enabled() -> None:
+    cfg = main.config_store.get().__class__(
+        icloud_username="person@example.com",
+        icloud_password="secret",
+        icloud_data_dir="/photos",
+        icloud_until_found=25,
+        icloud_watch_interval=3600,
+        auto_resume_sync=True,
+    )
+    with (
+        patch.object(main.config_store, "get", return_value=cfg),
+        patch.object(main.sync_mgr, "resume_sync") as resume,
+        patch.object(main.asyncio, "create_task", side_effect=RuntimeError("stop lifespan test")),
+    ):
+        with pytest.raises(RuntimeError, match="stop lifespan test"):
+            async with main.lifespan(main.app):
+                pass
+
+    resume.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_startup_does_not_resume_sync_when_disabled() -> None:
+    cfg = main.config_store.get().__class__(
+        icloud_username="person@example.com",
+        icloud_password="secret",
+        icloud_data_dir="/photos",
+        icloud_until_found=25,
+        icloud_watch_interval=3600,
+        auto_resume_sync=False,
+    )
+    with (
+        patch.object(main.config_store, "get", return_value=cfg),
+        patch.object(main.sync_mgr, "resume_sync") as resume,
+        patch.object(main.asyncio, "create_task", side_effect=RuntimeError("stop lifespan test")),
+    ):
+        with pytest.raises(RuntimeError, match="stop lifespan test"):
+            async with main.lifespan(main.app):
+                pass
+
+    resume.assert_not_called()
 
 
 def test_detect_chat_id_success_saves_result(client: TestClient) -> None:

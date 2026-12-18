@@ -74,3 +74,22 @@ def test_until_found_setting_is_persisted(config_store: ConfigStore) -> None:
     assert updated.icloud_watch_interval == 3600
     assert config_store.get().icloud_until_found == 25
     assert config_store.get().icloud_watch_interval == 3600
+
+
+def test_auto_resume_sync_is_opt_in(config_store: ConfigStore) -> None:
+    assert config_store.get().auto_resume_sync is False
+
+    updated = config_store.update(
+        icloud_username="person@example.com",
+        icloud_password="secret",
+        icloud_data_dir="/photos",
+        icloud_until_found=25,
+        icloud_watch_interval=3600,
+        auto_resume_sync=True,
+        telegram_bot_token="",
+        telegram_chat_id="",
+        webui_auth_url="http://localhost:8080",
+    )
+
+    assert updated.auto_resume_sync is True
+    assert config_store.get().auto_resume_sync is True

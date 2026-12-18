@@ -9,6 +9,7 @@ A Docker-based web interface for running and monitoring [icloudpd](https://githu
 - Start, dry-run, or stop photo synchronization
 - Monitor iCloud continuously with a configurable watch interval
 - Stop incremental runs after a configured number of already-synced files
+- Resume synchronization automatically after a container restart
 - Store downloaded photos on a host folder
 - Detect a Telegram chat ID automatically
 - View live process output
@@ -88,6 +89,7 @@ No repository download or source build is required.
    - Apple ID
    - Password
    - Incremental sync threshold and watch interval
+   - Automatic sync resume after restart
    - Telegram settings, if desired
    - WebUI auth URL
 3. Save the settings.
@@ -170,6 +172,7 @@ Open **Settings** to configure the following values.
 | Password | iCloud account password |
 | Stop after already-synced files | Pass `--until-found` to icloudpd; `0` disables this limit |
 | Wait between checks | Seconds passed to `--watch-with-interval`; defaults to `3600`, and `0` disables continuous watching |
+| Automatically resume synchronization | Restart sync automatically when the container starts; disabled by default |
 | Telegram bot token | Bot token from BotFather |
 | Telegram chat ID | Destination chat or channel ID |
 | WebUI auth URL | Public or local URL used in authentication alerts |
