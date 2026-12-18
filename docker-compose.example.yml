@@ -1,6 +1,6 @@
 services:
   icloudpd-webui:
-    image: ghcr.io/OWNER/icloudpd-webui:latest
+    image: ghcr.io/stuart-thomas-tqd/icloudpd-webui:latest
     container_name: icloudpd-webui
     init: true
     ports:

@@ -21,42 +21,51 @@ A Docker-based web interface for running and monitoring [icloudpd](https://githu
 
 ## Quick start
 
-1. Download `docker-compose.example.yml` from the repository.
-2. Copy it to `docker-compose.yml`:
+No repository download or source build is required.
+
+1. Download the Compose example:
 
    ```bash
-   cp docker-compose.example.yml docker-compose.yml
+   curl.exe -O https://raw.githubusercontent.com/stuart-thomas-tqd/icloudpd-webui/main/docker-compose.example.yml
    ```
 
-   On Windows PowerShell:
+   On macOS or Linux, use `curl -O` instead of `curl.exe`.
+
+2. Rename the downloaded file to `docker-compose.yml`:
+
+   ```bash
+   mv docker-compose.example.yml docker-compose.yml
+   ```
+
+   In Windows PowerShell:
 
    ```powershell
-   Copy-Item docker-compose.example.yml docker-compose.yml
+   Rename-Item docker-compose.example.yml docker-compose.yml
    ```
 
-3. Replace `OWNER` in the `image` value with the GitHub repository owner, for example:
+3. Open `docker-compose.yml` and change the left side of this mount:
 
    ```yaml
-   image: ghcr.io/example-user/icloudpd-webui:latest
+   - C:/Users/YourName/Pictures/iCloudPD:/data/icloud
    ```
 
-4. Replace `/absolute/path/to/icloud/photos` in the first half of the photo volume entry with the folder where photos should be downloaded.
-5. Start the published container:
+   Replace `C:/Users/YourName/Pictures/iCloudPD` with the folder where photos should be backed up.
+
+4. Start the application. Docker will download the published image automatically:
 
    ```bash
-   docker compose pull
    docker compose up -d
    ```
 
-6. Open <http://localhost:8080>.
-7. Open **Settings** and configure:
+5. Open <http://localhost:8080>.
+6. Open **Settings** and configure:
    - Apple ID
    - Password
    - Telegram settings, if desired
    - WebUI auth URL
-8. Save the settings.
-9. Return to the **Dashboard** and use **Run auth check**.
-10. If iCloud asks for 2FA, enter the code in the 2FA field and submit it.
+7. Save the settings.
+8. Return to the **Dashboard** and use **Run auth check**.
+9. If iCloud asks for 2FA, enter the code in the 2FA field and submit it.
 
 Docker will create the `icloud_config` volume for application settings and encryption keys. Downloaded photos are stored in the host folder selected in `docker-compose.yml`.
 
@@ -185,13 +194,11 @@ docker compose -f docker-compose.source.example.yml up -d --force-recreate
 
 The GitHub Actions workflow in `.github/workflows/publish-container.yml` publishes the container to GitHub Container Registry on pushes to `main`, version tags, and manual runs.
 
-The package is published as:
+The example Compose file uses:
 
 ```text
-ghcr.io/<github-repository-owner>/icloudpd-webui
+ghcr.io/stuart-thomas-tqd/icloudpd-webui:latest
 ```
-
-For the `latest` tag, replace `<github-repository-owner>` in `docker-compose.example.yml` with the owner of this GitHub repository.
 
 ## Configuration and data
 
