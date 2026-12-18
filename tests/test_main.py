@@ -59,6 +59,7 @@ def test_save_settings_redirects(client: TestClient) -> None:
                 "username": "person@example.com",
                 "password": "",
                 "icloud_until_found": "25",
+                "icloud_watch_interval": "3600",
                 "telegram_bot_token": "",
                 "telegram_chat_id": "",
                 "webui_auth_url": "http://localhost:8080",
@@ -74,6 +75,7 @@ def test_save_settings_redirects(client: TestClient) -> None:
     assert update.call_args.kwargs["telegram_reports_enabled"] is True
     assert update.call_args.kwargs["telegram_report_interval_hours"] == 24
     assert update.call_args.kwargs["icloud_until_found"] == 25
+    assert update.call_args.kwargs["icloud_watch_interval"] == 3600
 
 
 def test_detect_chat_id_success_saves_result(client: TestClient) -> None:

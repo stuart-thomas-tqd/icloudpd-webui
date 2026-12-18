@@ -243,6 +243,7 @@ class SyncManager:
         cookie_dir: str = "/config",
         dry_run: bool = False,
         until_found: int = 0,
+        watch_interval: int = 3600,
         auth_manager: Any = None,
     ) -> dict:
         clean_user = (username or "").strip()
@@ -292,6 +293,8 @@ class SyncManager:
             cmd.append("--dry-run")
         if until_found > 0:
             cmd.extend(["--until-found", str(until_found)])
+        if watch_interval > 0:
+            cmd.extend(["--watch-with-interval", str(watch_interval)])
 
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"

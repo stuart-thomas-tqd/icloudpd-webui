@@ -54,6 +54,7 @@ class AppSettings:
     icloud_password: str = ""
     icloud_data_dir: str = "/data/icloud"
     icloud_until_found: int = 0
+    icloud_watch_interval: int = 3600
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     webui_auth_url: str = "http://localhost:8080"
@@ -78,11 +79,16 @@ class ConfigStore:
             until_found = int(os.getenv("ICLOUD_UNTIL_FOUND", "0").strip() or "0")
         except ValueError:
             until_found = 0
+        try:
+            watch_interval = int(os.getenv("ICLOUD_WATCH_INTERVAL", "3600").strip() or "3600")
+        except ValueError:
+            watch_interval = 3600
         defaults = AppSettings(
             icloud_username=os.getenv("ICLOUD_USERNAME", "").strip(),
             icloud_password=os.getenv("ICLOUD_PASSWORD", ""),
             icloud_data_dir=os.getenv("ICLOUD_DATA_DIR", "/data/icloud").strip() or "/data/icloud",
             icloud_until_found=max(0, until_found),
+            icloud_watch_interval=max(0, watch_interval),
             telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
             telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", "").strip(),
             webui_auth_url=os.getenv("WEBUI_AUTH_URL", "http://localhost:8080").strip() or "http://localhost:8080",
@@ -114,6 +120,12 @@ class ConfigStore:
                 if str(raw.get("icloud_until_found", "")).isdigit()
                 else defaults.icloud_until_found,
             ),
+            icloud_watch_interval=max(
+                0,
+                int(raw.get("icloud_watch_interval", defaults.icloud_watch_interval))
+                if str(raw.get("icloud_watch_interval", "")).isdigit()
+                else defaults.icloud_watch_interval,
+            ),
             telegram_bot_token=str(raw.get("telegram_bot_token", defaults.telegram_bot_token)).strip(),
             telegram_chat_id=str(raw.get("telegram_chat_id", defaults.telegram_chat_id)).strip(),
             webui_auth_url=str(raw.get("webui_auth_url", defaults.webui_auth_url)).strip() or "http://localhost:8080",
@@ -140,6 +152,7 @@ class ConfigStore:
         icloud_password: str | None = None,
         icloud_data_dir: str,
         icloud_until_found: int = 0,
+        icloud_watch_interval: int = 3600,
         telegram_bot_token: str | None = None,
         telegram_chat_id: str,
         webui_auth_url: str,
@@ -163,6 +176,7 @@ class ConfigStore:
                 icloud_password=password,
                 icloud_data_dir=icloud_data_dir.strip() or "/data/icloud",
                 icloud_until_found=max(0, icloud_until_found),
+                icloud_watch_interval=max(0, icloud_watch_interval),
                 telegram_bot_token=token,
                 telegram_chat_id=telegram_chat_id.strip(),
                 webui_auth_url=webui_auth_url.strip() or "http://localhost:8080",

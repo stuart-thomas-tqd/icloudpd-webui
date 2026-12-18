@@ -36,3 +36,23 @@ def test_resume_sync_omits_until_found_when_disabled(tmp_path) -> None:
         )
 
     assert "--until-found" not in popen.call_args.args[0]
+
+
+def test_resume_sync_passes_watch_interval(tmp_path) -> None:
+    proc = type("Proc", (), {"pid": 123, "poll": lambda self: None})()
+
+    with (
+        patch("app.sync_runner.subprocess.Popen", return_value=proc) as popen,
+        patch("app.sync_runner.threading.Thread"),
+    ):
+        SyncManager().resume_sync(
+            username="person@example.com",
+            password="secret",
+            data_dir=str(tmp_path),
+            until_found=25,
+            watch_interval=3600,
+        )
+
+    cmd = popen.call_args.args[0]
+    assert cmd[cmd.index("--until-found") + 1] == "25"
+    assert cmd[cmd.index("--watch-with-interval") + 1] == "3600"

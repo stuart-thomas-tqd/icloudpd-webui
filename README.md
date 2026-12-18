@@ -7,6 +7,8 @@ A Docker-based web interface for running and monitoring [icloudpd](https://githu
 - View iCloud authentication and photo-sync status
 - Start authentication checks and submit 2FA codes
 - Start, dry-run, or stop photo synchronization
+- Monitor iCloud continuously with a configurable watch interval
+- Stop incremental runs after a configured number of already-synced files
 - Store downloaded photos on a host folder
 - Detect a Telegram chat ID automatically
 - View live process output
@@ -85,6 +87,7 @@ No repository download or source build is required.
 2. Open **Settings** and configure:
    - Apple ID
    - Password
+   - Incremental sync threshold and watch interval
    - Telegram settings, if desired
    - WebUI auth URL
 3. Save the settings.
@@ -166,10 +169,13 @@ Open **Settings** to configure the following values.
 | Apple ID | iCloud account name |
 | Password | iCloud account password |
 | Stop after already-synced files | Pass `--until-found` to icloudpd; `0` disables this limit |
+| Wait between checks | Seconds passed to `--watch-with-interval`; defaults to `3600`, and `0` disables continuous watching |
 | Telegram bot token | Bot token from BotFather |
 | Telegram chat ID | Destination chat or channel ID |
 | WebUI auth URL | Public or local URL used in authentication alerts |
 | Periodic reports | Send Telegram status reports at a configured interval |
+
+The default watch interval is 3600 seconds, so synchronization checks run again every hour. Setting **Wait between checks** to `0` performs a one-time run instead. The **Stop after already-synced files** value limits incremental runs by stopping after the configured number of consecutive previously downloaded photos is found. These settings can be used together: icloudpd repeatedly runs, waits for the configured interval, and stops each check when the incremental threshold is reached.
 
 Use **Send test notification** to verify the bot token and chat ID. Enable periodic reports and choose a 1-hour to 7-day interval to receive:
 

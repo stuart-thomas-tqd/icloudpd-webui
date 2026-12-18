@@ -60,6 +60,11 @@
         <input type="number" name="icloud_until_found" value="{{ status.icloud_until_found or 0 }}" min="0" step="1" aria-describedby="until-found-help">
         <small id="until-found-help">Enter 0 to keep running normally. Otherwise, stop after this many existing files are found.</small>
       </label>
+      <label class="field">
+        <span>Wait between checks</span>
+        <input type="number" name="icloud_watch_interval" value="{{ status.icloud_watch_interval }}" min="0" step="1" aria-describedby="watch-interval-help">
+        <small id="watch-interval-help">Seconds between checks. Enter 0 for a one-time run.</small>
+      </label>
     </div>
   </section>
 
