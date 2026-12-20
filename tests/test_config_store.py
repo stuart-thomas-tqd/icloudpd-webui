@@ -58,6 +58,23 @@ def test_periodic_report_settings_are_persisted(config_store: ConfigStore) -> No
     assert config_store.get().telegram_report_interval_hours == 168
 
 
+def test_notification_timezone_defaults_to_utc_and_is_persisted(config_store: ConfigStore) -> None:
+    assert config_store.get().notification_timezone == "UTC"
+
+    updated = config_store.update(
+        icloud_username="person@example.com",
+        icloud_password="secret",
+        icloud_data_dir="/photos",
+        telegram_bot_token="",
+        telegram_chat_id="",
+        webui_auth_url="http://localhost:8080",
+        notification_timezone="Europe/London",
+    )
+
+    assert updated.notification_timezone == "Europe/London"
+    assert config_store.get().notification_timezone == "Europe/London"
+
+
 def test_until_found_setting_is_persisted(config_store: ConfigStore) -> None:
     updated = config_store.update(
         icloud_username="person@example.com",

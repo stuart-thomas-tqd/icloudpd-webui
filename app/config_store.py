@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import threading
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -63,6 +64,7 @@ class AppSettings:
     webui_auth_url: str = "http://localhost:8080"
     telegram_reports_enabled: bool = False
     telegram_report_interval_hours: int = 24
+    notification_timezone: str = "UTC"
 
 
 class ConfigStore:
@@ -86,6 +88,9 @@ class ConfigStore:
             watch_interval = int(os.getenv("ICLOUD_WATCH_INTERVAL", "3600").strip() or "3600")
         except ValueError:
             watch_interval = 3600
+        notification_timezone = self._valid_timezone(
+            os.getenv("NOTIFICATION_TIMEZONE", "UTC")
+        )
         defaults = AppSettings(
             icloud_username=os.getenv("ICLOUD_USERNAME", "").strip(),
             icloud_password=os.getenv("ICLOUD_PASSWORD", ""),
@@ -100,6 +105,7 @@ class ConfigStore:
             webui_auth_url=os.getenv("WEBUI_AUTH_URL", "http://localhost:8080").strip() or "http://localhost:8080",
             telegram_reports_enabled=os.getenv("TELEGRAM_REPORTS_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"},
             telegram_report_interval_hours=max(1, min(168, report_interval_hours)),
+            notification_timezone=notification_timezone,
         )
         if not self.path.exists():
             return defaults
@@ -148,7 +154,21 @@ class ConfigStore:
                     else defaults.telegram_report_interval_hours,
                 ),
             ),
+            notification_timezone=self._valid_timezone(
+                str(raw.get("notification_timezone", defaults.notification_timezone))
+            ),
         )
+
+    @staticmethod
+    def _valid_timezone(value: str) -> str:
+        timezone_name = value.strip() or "UTC"
+        try:
+            ZoneInfo(timezone_name)
+        except ZoneInfoNotFoundError:
+            if timezone_name == "UTC" or "/" in timezone_name:
+                return timezone_name
+            return "UTC"
+        return timezone_name
 
     def get(self) -> AppSettings:
         with self._lock:
@@ -170,6 +190,7 @@ class ConfigStore:
         webui_auth_url: str,
         telegram_reports_enabled: bool = False,
         telegram_report_interval_hours: int = 24,
+        notification_timezone: str = "UTC",
     ) -> AppSettings:
         with self._lock:
             current = self._settings
@@ -197,6 +218,7 @@ class ConfigStore:
                 webui_auth_url=webui_auth_url.strip() or "http://localhost:8080",
                 telegram_reports_enabled=telegram_reports_enabled,
                 telegram_report_interval_hours=max(1, min(168, telegram_report_interval_hours)),
+                notification_timezone=self._valid_timezone(notification_timezone),
             )
 
             disk_payload = asdict(updated)

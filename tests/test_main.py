@@ -66,6 +66,7 @@ def test_save_settings_redirects(client: TestClient) -> None:
                 "webui_auth_url": "http://localhost:8080",
                 "telegram_reports_enabled": "true",
                 "telegram_report_interval_hours": "24",
+                "notification_timezone": "Europe/London",
             },
             follow_redirects=False,
         )
@@ -78,6 +79,7 @@ def test_save_settings_redirects(client: TestClient) -> None:
     assert update.call_args.kwargs["icloud_until_found"] == 25
     assert update.call_args.kwargs["icloud_watch_interval"] == 3600
     assert update.call_args.kwargs["auto_resume_sync"] is True
+    assert update.call_args.kwargs["notification_timezone"] == "Europe/London"
 
 
 @pytest.mark.asyncio
@@ -93,11 +95,11 @@ async def test_startup_resumes_sync_only_when_enabled() -> None:
     with (
         patch.object(main.config_store, "get", return_value=cfg),
         patch.object(main.sync_mgr, "resume_sync") as resume,
-        patch.object(main.asyncio, "create_task", side_effect=RuntimeError("stop lifespan test")),
+        patch.object(main.notification_worker, "start", new=AsyncMock()),
+        patch.object(main.notification_worker, "stop", new=AsyncMock()),
     ):
-        with pytest.raises(RuntimeError, match="stop lifespan test"):
-            async with main.lifespan(main.app):
-                pass
+        async with main.lifespan(main.app):
+            pass
 
     resume.assert_called_once()
 
@@ -115,13 +117,46 @@ async def test_startup_does_not_resume_sync_when_disabled() -> None:
     with (
         patch.object(main.config_store, "get", return_value=cfg),
         patch.object(main.sync_mgr, "resume_sync") as resume,
-        patch.object(main.asyncio, "create_task", side_effect=RuntimeError("stop lifespan test")),
+        patch.object(main.notification_worker, "start", new=AsyncMock()),
+        patch.object(main.notification_worker, "stop", new=AsyncMock()),
     ):
-        with pytest.raises(RuntimeError, match="stop lifespan test"):
-            async with main.lifespan(main.app):
-                pass
+        async with main.lifespan(main.app):
+            pass
 
     resume.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_lifespan_stops_worker_cleanly() -> None:
+    cfg = main.config_store.get().__class__(
+        icloud_username="",
+        icloud_password="",
+        icloud_data_dir="/photos",
+        auto_resume_sync=False,
+    )
+    start = AsyncMock()
+    stop = AsyncMock()
+    worker = type(
+        "Worker",
+        (),
+        {
+            "set_report_callback": lambda self, callback: None,
+            "set_auth_probe_callback": lambda self, callback: None,
+            "set_delivery_callback": lambda self, callback: None,
+            "start": start,
+            "stop": stop,
+        },
+    )()
+
+    with (
+        patch.object(main.config_store, "get", return_value=cfg),
+        patch.object(main, "notification_worker", worker, create=True),
+    ):
+        async with main.lifespan(main.app):
+            pass
+
+    start.assert_awaited_once()
+    stop.assert_awaited_once()
 
 
 def test_detect_chat_id_success_saves_result(client: TestClient) -> None:

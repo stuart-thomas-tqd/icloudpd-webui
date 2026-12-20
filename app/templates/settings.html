@@ -126,6 +126,11 @@
       <span>WebUI auth URL</span>
       <input type="url" name="webui_auth_url" value="{{ status.webui_auth_url or 'http://localhost:8080' }}" placeholder="http://localhost:8080">
     </label>
+    <label class="field">
+      <span>Notification timezone</span>
+      <input type="text" name="notification_timezone" value="{{ status.notification_timezone or 'UTC' }}" placeholder="UTC" aria-describedby="notification-timezone-help">
+      <small id="notification-timezone-help">IANA timezone name, for example UTC or Europe/London.</small>
+    </label>
   </section>
 
   <div class="form-actions">

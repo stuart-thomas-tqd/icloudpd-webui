@@ -47,6 +47,8 @@ class AuthManager:
     state: AuthState = AuthState.UNKNOWN
     last_message: str = "Authentication has not been checked yet"
     _status_store: Any = field(default=None, repr=False)
+    _transition_store: Any = field(default=None, repr=False)
+    _last_emitted_state: AuthState | None = field(default=None, repr=False)
     _proc: subprocess.Popen[bytes] | None = field(default=None, repr=False)
     _password: str = field(default="", repr=False)
     _password_sent: bool = field(default=False, repr=False)
@@ -59,6 +61,18 @@ class AuthManager:
     def set_status_store(self, status_store: Any) -> None:
         self._status_store = status_store
 
+    def set_transition_store(self, transition_store: Any) -> None:
+        self._transition_store = transition_store
+
+    def _emit_transition(self, state: AuthState, message: str) -> None:
+        with self._lock:
+            if self._last_emitted_state == state:
+                return
+            self._last_emitted_state = state
+            transition_store = self._transition_store
+        if transition_store is not None:
+            transition_store(state.value, message)
+
     def _set_status(self, state: AuthState, message: str) -> None:
         with self._lock:
             self.state = state
@@ -66,6 +80,7 @@ class AuthManager:
             status_store = self._status_store
         if status_store is not None:
             status_store(state.value, message)
+        self._emit_transition(state, message)
 
     def mark_authenticated(self, message: str = "Session authenticated") -> None:
         self._set_status(AuthState.OK, message)
@@ -149,11 +164,20 @@ class AuthManager:
             if any(marker in lower for marker in SUCCESS_MARKERS):
                 flags["saw_auth_success"] = True
                 self.state = AuthState.OK
+                emitted_state = AuthState.OK
+                emitted_message = "Session authenticated"
             elif not flags["saw_auth_success"] and any(
                 marker in lower for marker in TWO_FA_MARKERS
             ):
                 self.state = AuthState.AWAITING_2FA
                 self._two_fa_event.set()
+                emitted_state = AuthState.AWAITING_2FA
+                emitted_message = line
+            else:
+                emitted_state = None
+                emitted_message = ""
+        if emitted_state is not None:
+            self._emit_transition(emitted_state, emitted_message)
         return True
 
     def _read_stream(self, proc: subprocess.Popen[bytes]) -> None:
@@ -207,6 +231,10 @@ class AuthManager:
                                 if self._proc is proc:
                                     self.state = AuthState.AWAITING_2FA
                                     self._two_fa_event.set()
+                            self._emit_transition(
+                                AuthState.AWAITING_2FA,
+                                buf.strip(),
+                            )
                 elif proc.poll() is not None:
                     break
 
@@ -249,6 +277,9 @@ class AuthManager:
                 if self._status_store is not None:
                     self._status_store("auth_required", self.last_message)
             self._done_event.set()
+        final_state = self.state
+        final_message = self.last_message
+        self._emit_transition(final_state, final_message)
 
     def start_or_restart(
         self,
