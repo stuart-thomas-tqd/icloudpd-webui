@@ -2,6 +2,7 @@ import os
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from datetime import timedelta
 from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,13 @@ import httpx
 
 from .auth_runner import AuthManager, AuthState
 from .config_store import CONFIG_PATH, ConfigStore
+from .notification_worker import (
+    DEFAULT_NOTIFICATION_STATE_PATH,
+    NotificationDeliveryError,
+    NotificationStateDegradedError,
+    NotificationStateStore,
+    NotificationWorker,
+)
 from .sync_runner import SyncManager
 from .telegram_bot import (
     discover_chat_id,
@@ -38,8 +46,51 @@ auth_mgr = AuthManager(
 )
 auth_mgr.set_status_store(config_store.set_auth_status)
 sync_mgr = SyncManager()
-_periodic_task: asyncio.Task | None = None
 _last_auth_alert_state: str | None = None
+notification_state_store = NotificationStateStore(DEFAULT_NOTIFICATION_STATE_PATH)
+notification_worker = NotificationWorker(notification_state_store)
+
+
+def _record_auth_transition(state: str, message: str) -> None:
+    try:
+        if state == "auth_required":
+            event = notification_state_store.record_event(
+                event_type="auth_required",
+                severity="warning",
+                summary="Authentication is required",
+            )
+            notification_state_store.queue_delivery(
+                event_id=event["event_id"],
+                provider="telegram",
+                payload="Authentication is required",
+            )
+        elif state == "awaiting_2fa":
+            event = notification_state_store.record_event(
+                event_type="auth_required",
+                severity="warning",
+                summary="Two-factor authentication is waiting",
+            )
+            notification_state_store.queue_delivery(
+                event_id=event["event_id"],
+                provider="telegram",
+                payload="Two-factor authentication is waiting",
+            )
+        elif state == "ok":
+            event = notification_state_store.record_event(
+                event_type="auth_recovered",
+                severity="info",
+                summary="Authentication recovered",
+            )
+            notification_state_store.queue_delivery(
+                event_id=event["event_id"],
+                provider="telegram",
+                payload="Authentication recovered",
+            )
+    except NotificationStateDegradedError:
+        return
+
+
+auth_mgr.set_transition_store(_record_auth_transition)
 
 app = FastAPI(title="icloudpd Web UI", version="0.1.0")
 
@@ -79,24 +130,75 @@ async def _send_periodic_report(cfg: Any) -> None:
                 pass
 
 
-async def _periodic_reports_loop() -> None:
-    while True:
-        cfg = config_store.get()
-        if cfg.telegram_reports_enabled:
-            interval_seconds = max(1, cfg.telegram_report_interval_hours) * 3600
-            if sync_mgr.status().get("running"):
-                await asyncio.sleep(min(interval_seconds, 300))
-                continue
-            await _send_periodic_report(cfg)
-        else:
-            interval_seconds = 3600
+async def _notification_report_tick() -> timedelta | None:
+    cfg = config_store.get()
+    try:
+        notification_state_store.set_timezone(cfg.notification_timezone)
+    except NotificationStateDegradedError:
+        return timedelta(minutes=5)
+    if cfg.telegram_reports_enabled:
+        if sync_mgr.status().get("running"):
+            return timedelta(minutes=5)
+        if auth_mgr.status().get("running"):
+            return timedelta(minutes=5)
+        await _send_periodic_report(cfg)
+        return timedelta(hours=max(1, cfg.telegram_report_interval_hours))
+    return timedelta(hours=1)
 
-        await asyncio.sleep(interval_seconds)
+
+async def _notification_auth_probe_tick() -> bool:
+    cfg = config_store.get()
+    if sync_mgr.status().get("running"):
+        return False
+    if auth_mgr.status().get("running"):
+        return False
+    if not cfg.icloud_username or not cfg.icloud_password:
+        return False
+    await asyncio.to_thread(
+        auth_mgr.start_or_restart,
+        cfg.icloud_username,
+        cfg.icloud_password,
+        DEFAULT_COOKIE_DIR,
+    )
+    return True
+
+
+async def _notification_delivery_tick(delivery: dict[str, Any]) -> bool:
+    cfg = config_store.get()
+    if not cfg.telegram_bot_token or not cfg.telegram_chat_id:
+        return False
+    state = notification_state_store.load()
+    event_id = delivery.get("event_id")
+    event = next(
+        (
+            item
+            for item in state.events
+            if item.get("event_id") == event_id
+        ),
+        None,
+    )
+    if event is None:
+        return False
+    text = f"iCloudPD: {event.get('summary', 'Notification')}"
+    try:
+        await send_telegram_message(cfg, text)
+        return True
+    except httpx.HTTPStatusError as exc:
+        retry_after: int | None = None
+        if exc.response.status_code == 429:
+            value = exc.response.headers.get("Retry-After", "").strip()
+            if value.isdigit():
+                retry_after = max(0, min(3600, int(value)))
+        raise NotificationDeliveryError(
+            "Telegram delivery was rate limited or rejected.",
+            retry_after_seconds=retry_after,
+        ) from exc
+    except (RuntimeError, JSONDecodeError, httpx.HTTPError):
+        return False
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global _periodic_task
     startup_cfg = config_store.get()
     if (
         startup_cfg.auto_resume_sync
@@ -112,16 +214,14 @@ async def lifespan(_: FastAPI):
             watch_interval=startup_cfg.icloud_watch_interval,
             auth_manager=auth_mgr,
         )
-    _periodic_task = asyncio.create_task(_periodic_reports_loop())
+    notification_worker.set_report_callback(_notification_report_tick)
+    notification_worker.set_auth_probe_callback(_notification_auth_probe_tick)
+    notification_worker.set_delivery_callback(_notification_delivery_tick)
+    await notification_worker.start()
     try:
         yield
     finally:
-        if _periodic_task is not None:
-            _periodic_task.cancel()
-            try:
-                await _periodic_task
-            except asyncio.CancelledError:
-                pass
+        await notification_worker.stop()
 
 
 app.router.lifespan_context = lifespan
@@ -180,6 +280,7 @@ def _collect_status() -> dict[str, Any]:
         "webui_auth_url": cfg.webui_auth_url,
         "telegram_reports_enabled": cfg.telegram_reports_enabled,
         "telegram_report_interval_hours": cfg.telegram_report_interval_hours,
+        "notification_timezone": cfg.notification_timezone,
         "file_count": file_count,
         "total_bytes": total_bytes,
         "auth": auth_status,
@@ -251,6 +352,7 @@ def save_settings(
     webui_auth_url: str = Form("http://localhost:8080"),
     telegram_reports_enabled: bool = Form(False),
     telegram_report_interval_hours: int = Form(24),
+    notification_timezone: str = Form("UTC"),
 ) -> RedirectResponse:
     current = config_store.get()
     config_store.update(
@@ -265,6 +367,7 @@ def save_settings(
         webui_auth_url=webui_auth_url.strip() or current.webui_auth_url or "http://localhost:8080",
         telegram_reports_enabled=telegram_reports_enabled,
         telegram_report_interval_hours=telegram_report_interval_hours,
+        notification_timezone=notification_timezone,
     )
     return RedirectResponse(url="/settings?saved=1", status_code=303)
 
@@ -298,6 +401,7 @@ async def detect_telegram_chat_id(
         webui_auth_url=current.webui_auth_url,
         telegram_reports_enabled=current.telegram_reports_enabled,
         telegram_report_interval_hours=current.telegram_report_interval_hours,
+        notification_timezone=current.notification_timezone,
     )
     params = urlencode({"detected": "1", "chat_id": detected_chat_id})
     return RedirectResponse(

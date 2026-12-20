@@ -9,6 +9,7 @@ A Docker-based web interface for running and monitoring [icloudpd](https://githu
 
 - View iCloud authentication and photo-sync status
 - Persist authentication status across container restarts
+- Run authentication checks and Telegram alerts while the browser is closed
 - Start authentication checks and submit 2FA codes
 - Start, dry-run, or stop photo synchronization
 - Monitor iCloud continuously with a configurable watch interval
@@ -181,6 +182,7 @@ Open **Settings** to configure the following values.
 | Telegram chat ID | Destination chat or channel ID |
 | WebUI auth URL | Public or local URL used in authentication alerts |
 | Periodic reports | Send Telegram status reports at a configured interval |
+| Notification timezone | IANA timezone used to schedule notifications; defaults to UTC |
 
 The default watch interval is 3600 seconds, so synchronization checks run again every hour. Setting **Wait between checks** to `0` performs a one-time run instead. The **Stop after already-synced files** value limits incremental runs by stopping after the configured number of consecutive previously downloaded photos is found. These settings can be used together: icloudpd repeatedly runs, waits for the configured interval, and stops each check when the incremental threshold is reached.
 
@@ -191,6 +193,8 @@ Use **Send test notification** to verify the bot token and chat ID. Enable perio
 - Current sync state
 
 When authentication becomes invalid or requires renewal, the app sends an authentication-required alert. The alert is repeated only when the invalid state changes, avoiding repeated notifications for the same problem.
+
+When the container is running, Telegram reports and authentication alerts are scheduled by the application background worker and do not require an open browser. Idle authentication is checked hourly. Telegram delivery is retried up to three times with bounded backoff. Missed report intervals are recalculated after restart rather than replayed. Notification delivery history is retained for 24 hours.
 
 Leaving a password or bot-token field blank preserves the existing value. Credentials are written to the encrypted settings file inside the `icloud_config` volume.
 
